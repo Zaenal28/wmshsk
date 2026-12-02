@@ -170,7 +170,7 @@
                             <th colspan="2" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700">Barang Masuk</th>
                             
                             <!-- Subheader Pengeluaran -->
-                            <th colspan="6" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700">PENGELUARAN</th>
+                            <th colspan="7" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700">PENGELUARAN</th>
                             
                             <th rowspan="2" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700 w-16">Total<br>keluar</th>
                             <th rowspan="2" class="p-2 bg-pink-100 dark:bg-pink-950/60 border-r border-slate-300 dark:border-slate-700 w-16">retur<br>pabrik</th>
@@ -195,6 +195,7 @@
                             <th class="p-1.5 bg-slate-100 dark:bg-slate-800/80 border-r border-slate-300 dark:border-slate-700 w-14">Cabang</th>
 
                             <!-- Pengeluaran Color Coded -->
+                            <th class="p-1.5 bg-teal-100 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200 border-r border-slate-300 dark:border-slate-700 w-12">IBU</th>
                             <th class="p-1.5 bg-blue-100 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 border-r border-slate-300 dark:border-slate-700 w-12">AP</th>
                             <th class="p-1.5 bg-purple-100 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 border-r border-slate-300 dark:border-slate-700 w-12">RF</th>
                             <th class="p-1.5 bg-rose-100 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 border-r border-slate-300 dark:border-slate-700 w-12">MP</th>
@@ -208,7 +209,7 @@
                         @forelse ($this->perencanaan_stoks_grouped as $kategori => $items)
                             <!-- Baris Header Kategori (Pembersih, Sabun, Sunblock, Pelembab, Serum, dll) -->
                             <tr class="bg-purple-50/80 dark:bg-purple-950/40 font-bold border-y-2 border-purple-200 dark:border-purple-800">
-                                <td colspan="23" class="py-2 px-4 text-purple-900 dark:text-purple-200 text-center tracking-wide uppercase text-xs">
+                                <td colspan="26" class="py-2 px-4 text-purple-900 dark:text-purple-200 text-center tracking-wide uppercase text-xs">
                                     ✦ {{ $kategori }} ({{ $items->count() }} Produk) ✦
                                 </td>
                             </tr>
@@ -249,6 +250,9 @@
                                     </td>
 
                                     <!-- Pengeluaran -->
+                                    <td class="p-2 border-r border-slate-200 dark:border-slate-800 tabular-nums bg-teal-50/30 dark:bg-teal-950/20 {{ $item->keluar_ibu > 0 ? 'font-bold text-teal-700 dark:text-teal-300' : 'text-slate-400' }}">
+                                        {{ $item->keluar_ibu ?: '-' }}
+                                    </td>
                                     <td class="p-2 border-r border-slate-200 dark:border-slate-800 tabular-nums bg-blue-50/30 dark:bg-blue-950/20 {{ $item->keluar_ap > 0 ? 'font-bold text-blue-700 dark:text-blue-300' : 'text-slate-400' }}">
                                         {{ $item->keluar_ap ?: '-' }}
                                     </td>
@@ -350,7 +354,7 @@
                             @endforeach
                         @empty
                             <tr>
-                                <td colspan="23" class="py-12 text-center text-slate-500">
+                                <td colspan="26" class="py-12 text-center text-slate-500">
                                     <div class="max-w-md mx-auto space-y-3">
                                         <div class="text-3xl">📭</div>
                                         <div class="font-bold text-sm text-slate-800 dark:text-slate-200">

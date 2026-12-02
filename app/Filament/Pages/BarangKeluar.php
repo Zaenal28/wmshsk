@@ -41,6 +41,12 @@ class BarangKeluar extends Page
         $record = BarangKeluarModel::with('items')->find($id);
 
         if ($record) {
+            $tanggalKeluar = $record->tanggal_keluar?->format('Y-m-d');
+            $itemRefs = $record->items->map(fn ($i) => [
+                'barang_id' => $i->barang_id,
+                'nama_barang' => $i->nama_barang,
+            ])->toArray();
+
             // Kembalikan stok barang ke master barang saat data barang keluar dihapus
             foreach ($record->items as $item) {
                 if ($item->barang_id) {
@@ -50,6 +56,9 @@ class BarangKeluar extends Page
 
             $noSurat = $record->no_surat;
             $record->delete();
+
+            // Sinkronkan kembali Stok Gudang Pusat setelah data barang keluar dihapus
+            BarangKeluarModel::syncPerencanaanStok($tanggalKeluar, $itemRefs);
 
             Notification::make()
                 ->title("Data Barang Keluar '{$noSurat}' berhasil dihapus.")

@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Barang;
+use App\Models\BarangMasuk;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
@@ -31,9 +32,21 @@ class EditBarang extends Page implements HasForms
 
     public ?array $data = [];
 
+    // Form cepat Input Barang Masuk Baru (tambah jumlah & expired batch baru pada 1 rak yang sama)
+    public int|string $masuk_jumlah = '';
+    public string $masuk_tanggal = '';
+    public string $masuk_expired = '';
+    public string $masuk_sumber = BarangMasuk::SUMBER_PABRIK;
+    public string $masuk_supplier = '';
+    public string $masuk_keterangan = '';
+
     public function mount(int|string $record): void
     {
         $this->barang = Barang::findOrFail($record);
+
+        $this->masuk_tanggal = now()->format('Y-m-d');
+        $this->masuk_sumber = BarangMasuk::SUMBER_PABRIK;
+        $this->masuk_supplier = (string) ($this->barang->supplier ?? '');
 
         $this->form->fill([
             'no' => $this->barang->no,
@@ -164,6 +177,61 @@ class EditBarang extends Page implements HasForms
                     ]),
             ])
             ->statePath('data');
+    }
+
+    public function simpanBarangMasukBaru(): void
+    {
+        $jumlah = (int) $this->masuk_jumlah;
+        if ($jumlah <= 0) {
+            Notification::make()
+                ->title('Jumlah barang masuk baru harus lebih dari 0.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        if ($this->masuk_tanggal === '') {
+            Notification::make()
+                ->title('Tanggal masuk wajib diisi.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        if ($this->masuk_expired === '') {
+            Notification::make()
+                ->title('Tanggal expired batch baru wajib diisi.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        $masuk = $this->barang->catatBarangMasuk([
+            'jumlah_masuk' => $jumlah,
+            'tanggal_masuk' => $this->masuk_tanggal,
+            'tanggal_expired' => $this->masuk_expired,
+            'sumber_masuk' => $this->masuk_sumber,
+            'supplier' => $this->masuk_supplier,
+            'keterangan' => $this->masuk_keterangan,
+        ]);
+
+        $this->barang->refresh();
+
+        // Sinkronkan juga nilai form edit di bawahnya agar langsung menampilkan jumlah terbaru
+        $this->data['jumlah'] = $this->barang->jumlah;
+        $this->data['tanggal_masuk'] = $this->barang->tanggal_masuk?->format('Y-m-d');
+        $this->data['tanggal_expired'] = $this->barang->tanggal_expired?->format('Y-m-d');
+
+        // Reset input barang masuk
+        $this->masuk_jumlah = '';
+        $this->masuk_expired = '';
+        $this->masuk_keterangan = '';
+
+        Notification::make()
+            ->title("Stok '{$this->barang->nama_barang}' berhasil bertambah +{$jumlah}!")
+            ->body("Stok: {$masuk->stok_sebelum} → {$masuk->stok_sesudah} {$this->barang->satuan}. Riwayat batch tersimpan di Detail Barang.")
+            ->success()
+            ->send();
     }
 
     public function update(): void

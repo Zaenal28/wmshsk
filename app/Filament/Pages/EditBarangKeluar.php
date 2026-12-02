@@ -236,6 +236,12 @@ class EditBarangKeluar extends Page
             return;
         }
 
+        $oldDate = $this->recordModel->tanggal_keluar?->format('Y-m-d');
+        $oldItems = $this->recordModel->items->map(fn ($i) => [
+            'barang_id' => $i->barang_id,
+            'nama_barang' => $i->nama_barang,
+        ])->toArray();
+
         DB::transaction(function () {
             // Kembalikan stok lama terlebih dahulu
             foreach ($this->recordModel->items as $oldItem) {
@@ -274,6 +280,12 @@ class EditBarangKeluar extends Page
                 }
             }
         });
+
+        // Sinkronkan ulang Stok Gudang Pusat untuk tanggal lama & tanggal baru
+        if ($oldDate) {
+            BarangKeluarModel::syncPerencanaanStok($oldDate, $oldItems);
+        }
+        BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $this->items);
 
         Notification::make()
             ->title('Data Barang Keluar berhasil diperbarui!')

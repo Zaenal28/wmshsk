@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Barang;
+use App\Models\BarangMasuk;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
 use Filament\Forms\Components\Section;
@@ -169,7 +170,29 @@ class TambahBarang extends Page implements HasForms
     {
         $validated = $this->form->getState();
 
-        Barang::create($validated);
+        $barang = Barang::create($validated);
+
+        // Catat riwayat barang masuk awal agar muncul di Detail Barang
+        if ((int) $barang->jumlah > 0) {
+            $supplierLower = strtolower((string) $barang->supplier);
+            $sumber = str_contains($supplierLower, 'cabang')
+                ? BarangMasuk::SUMBER_CABANG
+                : BarangMasuk::SUMBER_PABRIK;
+
+            BarangMasuk::create([
+                'barang_id' => $barang->id,
+                'jumlah_masuk' => (int) $barang->jumlah,
+                'stok_sebelum' => 0,
+                'stok_sesudah' => (int) $barang->jumlah,
+                'tanggal_masuk' => $barang->tanggal_masuk ? $barang->tanggal_masuk->toDateString() : now()->toDateString(),
+                'tanggal_expired' => $barang->tanggal_expired ? $barang->tanggal_expired->toDateString() : null,
+                'sumber_masuk' => $sumber,
+                'supplier' => $barang->supplier ?: $sumber,
+                'keterangan' => 'Input barang baru pertama kali',
+                'pic' => auth()->user()?->name ?? 'Admin Gudang',
+                'user_id' => auth()->id(),
+            ]);
+        }
 
         Notification::make()
             ->title('Data barang berhasil ditambahkan!')

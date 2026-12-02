@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Barang;
+use App\Models\BarangMasuk;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -25,6 +26,21 @@ class KelolaBarang extends Page
     public bool $showImportModal = false;
     public $fileImport = null;
 
+    // Modal Input Barang Masuk Baru (tambah jumlah + expired baru pada produk yang sama)
+    public bool $showMasukModal = false;
+    public ?int $masukBarangId = null;
+    public string $masukNamaBarang = '';
+    public string $masukAlokasi = '';
+    public string $masukSatuan = 'Pcs';
+    public int $masukStokSaatIni = 0;
+    public ?string $masukExpiredLama = null;
+    public int|string $masukJumlahBaru = '';
+    public string $masukTanggalMasuk = '';
+    public string $masukTanggalExpired = '';
+    public string $masukSumber = BarangMasuk::SUMBER_PABRIK;
+    public string $masukSupplier = '';
+    public string $masukKeterangan = '';
+
     public static function getNavigationBadge(): ?string
     {
         return (string) Barang::count();
@@ -38,6 +54,7 @@ class KelolaBarang extends Page
     public function getBarangsProperty()
     {
         return Barang::query()
+            ->with('barangMasuks')
             ->select([
                 'id',
                 'no',
@@ -49,6 +66,91 @@ class KelolaBarang extends Page
             ])
             ->orderBy('no', 'asc')
             ->get();
+    }
+
+    public function bukaModalMasuk(int $barangId): void
+    {
+        $barang = Barang::find($barangId);
+        if (! $barang) {
+            return;
+        }
+
+        $this->masukBarangId = $barang->id;
+        $this->masukNamaBarang = $barang->nama_barang;
+        $this->masukAlokasi = $barang->alokasi_penyimpanan ?: 'Gudang Pusat Lt1';
+        $this->masukSatuan = $barang->satuan ?: 'Pcs';
+        $this->masukStokSaatIni = (int) $barang->jumlah;
+        $this->masukExpiredLama = $barang->tanggal_expired ? $barang->tanggal_expired->format('d/m/Y') : '-';
+        $this->masukJumlahBaru = '';
+        $this->masukTanggalMasuk = now()->format('Y-m-d');
+        $this->masukTanggalExpired = '';
+        $this->masukSumber = BarangMasuk::SUMBER_PABRIK;
+        $this->masukSupplier = (string) ($barang->supplier ?? '');
+        $this->masukKeterangan = '';
+        $this->showMasukModal = true;
+    }
+
+    public function tutupModalMasuk(): void
+    {
+        $this->showMasukModal = false;
+        $this->masukBarangId = null;
+    }
+
+    public function simpanBarangMasuk(): void
+    {
+        if (! $this->masukBarangId) {
+            return;
+        }
+
+        $jumlah = (int) $this->masukJumlahBaru;
+        if ($jumlah <= 0) {
+            Notification::make()
+                ->title('Jumlah barang masuk harus lebih dari 0.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        if ($this->masukTanggalMasuk === '') {
+            Notification::make()
+                ->title('Tanggal masuk wajib diisi.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        if ($this->masukTanggalExpired === '') {
+            Notification::make()
+                ->title('Tanggal expired batch baru wajib diisi.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        $barang = Barang::find($this->masukBarangId);
+        if (! $barang) {
+            $this->tutupModalMasuk();
+            return;
+        }
+
+        $masuk = $barang->catatBarangMasuk([
+            'jumlah_masuk' => $jumlah,
+            'tanggal_masuk' => $this->masukTanggalMasuk,
+            'tanggal_expired' => $this->masukTanggalExpired,
+            'sumber_masuk' => $this->masukSumber,
+            'supplier' => $this->masukSupplier,
+            'keterangan' => $this->masukKeterangan,
+        ]);
+
+        $this->tutupModalMasuk();
+
+        Notification::make()
+            ->title("Barang masuk '{$barang->nama_barang}' berhasil dicatat!")
+            ->body("Stok bertambah +{$jumlah} ({$masuk->stok_sebelum} → {$masuk->stok_sesudah} {$barang->satuan}). Riwayat tersimpan di Detail Barang.")
+            ->success()
+            ->send();
+
+        $this->redirect(static::getUrl(), navigate: true);
     }
 
     public function bukaModalImport(): void

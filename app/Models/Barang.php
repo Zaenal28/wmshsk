@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Barang extends Model
 {
@@ -47,6 +48,185 @@ class Barang extends Model
     public function barangKeluarItems(): HasMany
     {
         return $this->hasMany(BarangKeluarItem::class, 'barang_id');
+    }
+
+    public function barangMasuks(): HasMany
+    {
+        return $this->hasMany(BarangMasuk::class, 'barang_id');
+    }
+
+    /**
+     * Catat barang masuk baru (batch/expired baru pada produk & rak yang sama):
+     * - Menambahkan jumlah stok otomatis di master barang
+     * - Menyimpan riwayat barang masuk beserta tanggal masuk & tanggal expired batch baru
+     * - Jika belum ada riwayat sebelumnya dan stok awal > 0, otomatis mencatat batch sebelumnya agar riwayat lengkap
+     * - Sinkron otomatis ke Stok Gudang Pusat (masuk_pabrik / masuk_cabang & expired_2)
+     */
+    public function catatBarangMasuk(array $payload): BarangMasuk
+    {
+        return DB::transaction(function () use ($payload) {
+            $jumlahMasuk = (int) ($payload['jumlah_masuk'] ?? 0);
+            $tanggalMasuk = Carbon::parse($payload['tanggal_masuk'] ?? now())->toDateString();
+            $tanggalExpiredBaru = ! empty($payload['tanggal_expired'])
+                ? Carbon::parse($payload['tanggal_expired'])->toDateString()
+                : null;
+            $sumberMasuk = in_array($payload['sumber_masuk'] ?? '', [BarangMasuk::SUMBER_PABRIK, BarangMasuk::SUMBER_CABANG], true)
+                ? $payload['sumber_masuk']
+                : BarangMasuk::SUMBER_PABRIK;
+            $supplier = trim((string) ($payload['supplier'] ?? '')) ?: ($this->supplier ?: $sumberMasuk);
+            $keterangan = trim((string) ($payload['keterangan'] ?? '')) ?: null;
+            $pic = trim((string) ($payload['pic'] ?? '')) ?: (auth()->user()?->name ?? 'Admin Gudang');
+            $userId = $payload['user_id'] ?? auth()->id();
+
+            $stokSebelum = (int) $this->jumlah;
+
+            // Jika barang belum pernah punya catatan riwayat masuk tapi sudah punya stok sebelumnya,
+            // simpan batch sebelumnya sebagai riwayat awal agar jejak expired lama tidak hilang.
+            if ($stokSebelum > 0 && ! $this->barangMasuks()->exists()) {
+                BarangMasuk::create([
+                    'barang_id' => $this->id,
+                    'jumlah_masuk' => $stokSebelum,
+                    'stok_sebelum' => 0,
+                    'stok_sesudah' => $stokSebelum,
+                    'tanggal_masuk' => $this->tanggal_masuk ? $this->tanggal_masuk->toDateString() : $tanggalMasuk,
+                    'tanggal_expired' => $this->tanggal_expired ? $this->tanggal_expired->toDateString() : null,
+                    'sumber_masuk' => BarangMasuk::SUMBER_STOK_AWAL,
+                    'supplier' => $this->supplier ?: '-',
+                    'keterangan' => 'Stok batch sebelumnya di rak (' . ($this->alokasi_penyimpanan ?: 'Gudang Pusat') . ')',
+                    'pic' => 'Sistem',
+                    'user_id' => $userId,
+                ]);
+            }
+
+            $stokSesudah = $stokSebelum + $jumlahMasuk;
+
+            // Simpan riwayat barang masuk baru
+            $masuk = BarangMasuk::create([
+                'barang_id' => $this->id,
+                'jumlah_masuk' => $jumlahMasuk,
+                'stok_sebelum' => $stokSebelum,
+                'stok_sesudah' => $stokSesudah,
+                'tanggal_masuk' => $tanggalMasuk,
+                'tanggal_expired' => $tanggalExpiredBaru,
+                'sumber_masuk' => $sumberMasuk,
+                'supplier' => $supplier,
+                'keterangan' => $keterangan,
+                'pic' => $pic,
+                'user_id' => $userId,
+            ]);
+
+            // Tentukan tanggal expired utama di master (prinsip FEFO: pertahankan expired terdekat yang belum lewat)
+            $oldExpired = $this->tanggal_expired ? $this->tanggal_expired->copy()->startOfDay() : null;
+            $newExpiredCarbon = $tanggalExpiredBaru ? Carbon::parse($tanggalExpiredBaru)->startOfDay() : null;
+
+            $expiredUtama = $this->tanggal_expired;
+            if (! $oldExpired && $newExpiredCarbon) {
+                $expiredUtama = $newExpiredCarbon->toDateString();
+            } elseif ($oldExpired && $newExpiredCarbon) {
+                // Jika stok lama sebelumnya 0 atau expired lama sudah lewat, gunakan expired baru sebagai acuan utama
+                if ($stokSebelum <= 0 || $oldExpired->lessThanOrEqualTo(now()->startOfDay())) {
+                    $expiredUtama = $newExpiredCarbon->toDateString();
+                } elseif ($newExpiredCarbon->lessThan($oldExpired)) {
+                    $expiredUtama = $newExpiredCarbon->toDateString();
+                }
+            }
+
+            $this->update([
+                'jumlah' => $stokSesudah,
+                'tanggal_masuk' => $tanggalMasuk,
+                'tanggal_expired' => $expiredUtama,
+            ]);
+
+            // Sinkronkan mutasi masuk & expired_2 ke PerencanaanStok periode bulan tanggal_masuk
+            $periode = Carbon::parse($tanggalMasuk)->format('Y-m');
+            $startOfMonth = Carbon::parse($tanggalMasuk)->startOfMonth()->toDateString();
+            $endOfMonth = Carbon::parse($tanggalMasuk)->endOfMonth()->toDateString();
+            $standardName = PerencanaanStok::standardizeProductName($this->nama_barang);
+
+            $perencanaan = PerencanaanStok::where('periode', $periode)
+                ->where('tipe_periode', 'bulanan')
+                ->where(function ($q) use ($standardName) {
+                    $q->where('barang_id', $this->id)
+                      ->orWhere('nama_barang', $this->nama_barang)
+                      ->orWhere('nama_barang', $standardName);
+                })
+                ->first();
+
+            if ($perencanaan) {
+                $totalMasukPabrik = (int) BarangMasuk::where('barang_id', $this->id)
+                    ->whereBetween('tanggal_masuk', [$startOfMonth, $endOfMonth])
+                    ->where('sumber_masuk', BarangMasuk::SUMBER_PABRIK)
+                    ->sum('jumlah_masuk');
+
+                $totalMasukCabang = (int) BarangMasuk::where('barang_id', $this->id)
+                    ->whereBetween('tanggal_masuk', [$startOfMonth, $endOfMonth])
+                    ->where('sumber_masuk', BarangMasuk::SUMBER_CABANG)
+                    ->sum('jumlah_masuk');
+
+                $newStokAkhir = ((int) $perencanaan->stok_awal + $totalMasukPabrik + $totalMasukCabang)
+                    - (int) $perencanaan->total_keluar
+                    - (int) $perencanaan->retur_pabrik;
+
+                $updateData = [
+                    'barang_id' => $this->id,
+                    'masuk_pabrik' => $totalMasukPabrik,
+                    'masuk_cabang' => $totalMasukCabang,
+                    'stok_akhir' => $newStokAkhir,
+                ];
+
+                // Update status_pesan otomatis jika tidak dikunci manual
+                if (! $perencanaan->is_manual_pesan && $perencanaan->status_pesan !== 'Discontinue') {
+                    $updateData['status_pesan'] = ($newStokAkhir < (int) $perencanaan->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                }
+
+                // Update expired_2 di Stok Gudang Pusat jika batch baru memiliki expired berbeda dari expired_1
+                if ($newExpiredCarbon) {
+                    $expFormatted = $newExpiredCarbon->format('n/Y');
+                    if (empty($perencanaan->expired_1)) {
+                        $updateData['expired_1'] = $expFormatted;
+                    } elseif ($perencanaan->expired_1 !== $expFormatted) {
+                        $updateData['expired_2'] = $expFormatted;
+                    }
+                }
+
+                $perencanaan->update($updateData);
+            }
+
+            // Juga perbarui expired_2 pada periode mendatang jika expired baru berbeda dari expired_1
+            if ($newExpiredCarbon) {
+                $expFormatted = $newExpiredCarbon->format('n/Y');
+                PerencanaanStok::where('barang_id', $this->id)
+                    ->where('periode', '>', $periode)
+                    ->where(function ($q) use ($expFormatted) {
+                        $q->whereNull('expired_1')
+                          ->orWhere('expired_1', '!=', $expFormatted);
+                    })
+                    ->update(['expired_2' => $expFormatted]);
+            }
+
+            return $masuk;
+        });
+    }
+
+    /**
+     * Ambil daftar tanggal expired unik dari riwayat barang masuk yang berbeda dari tanggal_expired utama
+     * (untuk menampilkan info multi-batch pada 1 rak yang sama)
+     */
+    public function getExpiredBatchLainAttribute(): array
+    {
+        $utamaStr = $this->tanggal_expired ? $this->tanggal_expired->format('n/Y') : null;
+
+        $masuks = $this->relationLoaded('barangMasuks')
+            ? $this->barangMasuks
+            : $this->barangMasuks()->orderBy('tanggal_expired', 'asc')->get();
+
+        return $masuks
+            ->filter(fn ($m) => ! empty($m->tanggal_expired))
+            ->map(fn ($m) => $m->tanggal_expired->format('n/Y'))
+            ->unique()
+            ->filter(fn ($exp) => $exp !== $utamaStr)
+            ->values()
+            ->all();
     }
 
     public static function getStatusRacikanOptions(): array

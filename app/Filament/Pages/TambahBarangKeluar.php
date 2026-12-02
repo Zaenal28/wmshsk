@@ -279,6 +279,9 @@ class TambahBarangKeluar extends Page
             }
         });
 
+        // Sinkronkan langsung jumlah pengeluaran ke halaman Stok Gudang Pusat (termasuk kolom IBU, AP, RF, MP, PWK, BDG, RACIK)
+        BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $this->items);
+
         Notification::make()
             ->title('Transaksi Barang Keluar berhasil disimpan!')
             ->success()

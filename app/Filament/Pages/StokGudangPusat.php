@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\Barang;
 use App\Models\BarangKeluar;
 use App\Models\BarangKeluarItem;
+use App\Models\BarangMasuk;
 use App\Models\PerencanaanStok;
 use Carbon\Carbon;
 use Filament\Notifications\Notification;
@@ -208,26 +209,34 @@ class StokGudangPusat extends Page
             // 2. Stok Awal: Otomatis membaca stok akhir dari bulan sebelumnya
             $stokAwal = $prevStok ? $prevStok->stok_akhir : ($barang ? $barang->jumlah : 0);
 
-            // 3. Mutasi masuk bulan berjalan dari transaksi WMS
+            // 3. Mutasi masuk bulan berjalan dari riwayat BarangMasuk (akurat per batch tanpa double-count stok lama)
             $masukPabrik = 0;
             $masukCabang = 0;
+            $latestBatchExp = null;
             if ($barang) {
-                $masukPabrik = (int) Barang::where('nama_barang', $barang->nama_barang)
+                $masukPabrik = (int) BarangMasuk::where('barang_id', $barang->id)
                     ->whereBetween('tanggal_masuk', [$startDate, $endDate])
-                    ->where(function ($q) {
-                        $q->where('supplier', 'like', '%pabrik%')
-                          ->orWhere('supplier', 'like', '%bio%')
-                          ->orWhereNull('supplier');
-                    })
-                    ->sum('jumlah');
+                    ->where('sumber_masuk', BarangMasuk::SUMBER_PABRIK)
+                    ->sum('jumlah_masuk');
 
-                $masukCabang = (int) Barang::where('nama_barang', $barang->nama_barang)
+                $masukCabang = (int) BarangMasuk::where('barang_id', $barang->id)
                     ->whereBetween('tanggal_masuk', [$startDate, $endDate])
-                    ->where('supplier', 'like', '%cabang%')
-                    ->sum('jumlah');
+                    ->where('sumber_masuk', BarangMasuk::SUMBER_CABANG)
+                    ->sum('jumlah_masuk');
+
+                $latestBatch = BarangMasuk::where('barang_id', $barang->id)
+                    ->where('sumber_masuk', '!=', BarangMasuk::SUMBER_STOK_AWAL)
+                    ->whereNotNull('tanggal_expired')
+                    ->latest('tanggal_masuk')
+                    ->latest('id')
+                    ->first();
+                if ($latestBatch && $latestBatch->tanggal_expired) {
+                    $latestBatchExp = $latestBatch->tanggal_expired->format('n/Y');
+                }
             }
 
             // 4. Mutasi pengeluaran bulan berjalan terinci per tujuan dari transaksi WMS
+            $keluarIbu = 0;
             $keluarAp = 0;
             $keluarRf = 0;
             $keluarMp = 0;
@@ -237,36 +246,46 @@ class StokGudangPusat extends Page
             $returPabrik = 0;
 
             if ($barang) {
-                $keluarAp = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $matchBarang = function ($q) use ($barang, $namaBarang) {
+                    $q->where('barang_id', $barang->id)
+                      ->orWhere('nama_barang', $barang->nama_barang)
+                      ->orWhere('nama_barang', $namaBarang);
+                };
+
+                $keluarIbu = (int) BarangKeluarItem::where($matchBarang)
+                    ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%ibu%'))
+                    ->sum('jumlah');
+
+                $keluarAp = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%apotek%'))
                     ->sum('jumlah');
 
-                $keluarRf = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $keluarRf = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%facial%'))
                     ->sum('jumlah');
 
-                $keluarMp = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $keluarMp = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%marketplace%'))
                     ->sum('jumlah');
 
-                $keluarPwk = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $keluarPwk = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%purwakarta%'))
                     ->sum('jumlah');
 
-                $keluarBdg = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $keluarBdg = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%bandung%'))
                     ->sum('jumlah');
 
-                $keluarRacik = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $keluarRacik = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%racik%'))
                     ->sum('jumlah');
 
-                $returPabrik = (int) BarangKeluarItem::where('barang_id', $barang->id)
+                $returPabrik = (int) BarangKeluarItem::where($matchBarang)
                     ->whereHas('barangKeluar', fn ($q) => $q->whereBetween('tanggal_keluar', [$startDate, $endDate])->where('tujuan', 'like', '%retur%'))
                     ->sum('jumlah');
             }
 
-            $totalKeluar = $keluarAp + $keluarRf + $keluarMp + $keluarPwk + $keluarBdg + $keluarRacik;
+            $totalKeluar = $keluarIbu + $keluarAp + $keluarRf + $keluarMp + $keluarPwk + $keluarBdg + $keluarRacik;
             $stokAkhir = ($stokAwal + $masukPabrik + $masukCabang) - $totalKeluar - $returPabrik;
 
             // 5. Cek apakah record sudah ada untuk mempertahankan custom input (tanggal pesan, status discontinue, stok pabrik)
@@ -288,7 +307,9 @@ class StokGudangPusat extends Page
             $kategori = $existing?->kategori ?? ($prevStok?->kategori ?? ($barang?->kategori ?: 'Lain-lain'));
             $noUrut = $existing?->no_urut ?? ($prevStok?->no_urut ?? ($barang ? (string) $barang->no : null));
             $expired1 = $existing?->expired_1 ?? ($prevStok?->expired_1 ?? ($barang?->tanggal_expired ? Carbon::parse($barang->tanggal_expired)->format('n/Y') : null));
-            $expired2 = $existing?->expired_2 ?? $prevStok?->expired_2;
+            $expired2 = ($latestBatchExp && $latestBatchExp !== $expired1)
+                ? $latestBatchExp
+                : ($existing?->expired_2 ?? $prevStok?->expired_2);
             $stokPabrik = $existing?->stok_pabrik ?? $prevStok?->stok_pabrik;
 
             PerencanaanStok::updateOrCreate(
@@ -307,6 +328,7 @@ class StokGudangPusat extends Page
                     'stok_awal' => $stokAwal,
                     'masuk_pabrik' => $masukPabrik,
                     'masuk_cabang' => $masukCabang,
+                    'keluar_ibu' => $keluarIbu,
                     'keluar_ap' => $keluarAp,
                     'keluar_rf' => $keluarRf,
                     'keluar_mp' => $keluarMp,

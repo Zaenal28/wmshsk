@@ -25,6 +25,7 @@
         }
         .bg-pink { background-color: #FCE7F3; }
         .bg-gray { background-color: #E2E8F0; }
+        .bg-ibu { background-color: #CCFBF1; }
         .bg-ap { background-color: #DBEAFE; }
         .bg-rf { background-color: #FCE7F3; }
         .bg-mp { background-color: #FFE4E6; }
@@ -42,7 +43,7 @@
 <body>
     <table>
         <tr>
-            <td colspan="23" class="header-title">STOK GUDANG PUSAT {{ strtoupper($periodeLabel) }}</td>
+            <td colspan="25" class="header-title">STOK GUDANG PUSAT {{ strtoupper($periodeLabel) }}</td>
         </tr>
         <thead>
             <tr>
@@ -53,7 +54,7 @@
                 <th rowspan="2" class="bg-gray">Rata-rata<br>1 bulan</th>
                 <th rowspan="2" class="bg-gray">Stok<br>awal</th>
                 <th colspan="2" class="bg-gray">Barang Masuk</th>
-                <th colspan="6" class="bg-gray">PENGELUARAN</th>
+                <th colspan="7" class="bg-gray">PENGELUARAN</th>
                 <th rowspan="2" class="bg-gray">Total<br>keluar</th>
                 <th rowspan="2" class="bg-pink">retur<br>pabrik</th>
                 <th rowspan="2" class="bg-gray">Stok<br>akhir</th>
@@ -68,6 +69,7 @@
             <tr>
                 <th class="bg-gray">Pabrik</th>
                 <th class="bg-gray">Cabang</th>
+                <th class="bg-ibu">IBU</th>
                 <th class="bg-ap">AP</th>
                 <th class="bg-rf">RF</th>
                 <th class="bg-mp">MP</th>
@@ -79,11 +81,11 @@
         <tbody>
             @foreach ($groups as $kategori => $items)
                 <tr>
-                    <td colspan="23" class="bg-kategori">{{ $kategori }}</td>
+                    <td colspan="25" class="bg-kategori">{{ $kategori }}</td>
                 </tr>
                 @foreach ($items as $item)
                     @php
-                        $pesanLower = strtolower($item->status_pesan);
+                        $pesanLower = strtolower($item->status_pesan_otomatis);
                         $classPesan = $pesanLower === 'pesan' ? 'bg-pesan' : ($pesanLower === 'discontinue' ? 'bg-discontinue' : '');
                     @endphp
                     <tr>
@@ -95,6 +97,7 @@
                         <td>{{ $item->stok_awal ?: 0 }}</td>
                         <td>{{ $item->masuk_pabrik ?: '' }}</td>
                         <td>{{ $item->masuk_cabang ?: '' }}</td>
+                        <td>{{ $item->keluar_ibu ?: '' }}</td>
                         <td>{{ $item->keluar_ap ?: '' }}</td>
                         <td>{{ $item->keluar_rf ?: '' }}</td>
                         <td>{{ $item->keluar_mp ?: '' }}</td>
