@@ -3,6 +3,7 @@
 use App\Models\BarangKeluar;
 use App\Models\Invoice;
 use App\Models\PermintaanBarang;
+use App\Models\StockOpname;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Route;
 
@@ -82,6 +83,30 @@ Route::middleware(['web', 'auth'])->group(function () {
         $pdf = Pdf::loadView('pdf.surat-permintaan-barang', ['data' => $data])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);
     })->name('permintaan-barang.pdf');
+
+    Route::get('/admin/stock-opname/{record}/pdf', function (int|string $record) {
+        $opname = StockOpname::with('items')->findOrFail($record);
+        $safeFilename = 'Stock-Opname-' . str_replace(['/', '\\', ' '], '-', $opname->kode_opname) . '.pdf';
+        $pdf = Pdf::loadView('pdf.stock-opname-pdf', [
+            'opname' => $opname,
+            'groups' => $opname->items_grouped,
+        ])->setPaper('a4', 'portrait');
+        return $pdf->stream($safeFilename);
+    })->name('stock-opname.pdf');
+
+    Route::get('/admin/stock-opname/{record}/excel', function (int|string $record) {
+        $opname = StockOpname::with('items')->findOrFail($record);
+        $safeFilename = 'Stock-Opname-' . str_replace(['/', '\\', ' '], '-', $opname->kode_opname) . '.xls';
+        $content = view('excel.stock-opname-excel', [
+            'opname' => $opname,
+            'groups' => $opname->items_grouped,
+        ])->render();
+        return response($content, 200, [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $safeFilename . '"',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    })->name('stock-opname.excel');
 });
 
 // SPA Login route (juga sebagai named route 'login' untuk fallback auth guard)
