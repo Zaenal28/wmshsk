@@ -54,7 +54,7 @@ class User extends Authenticatable implements FilamentUser, JWTSubject
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return $this->role !== 'marketplace';
     }
 
     /**

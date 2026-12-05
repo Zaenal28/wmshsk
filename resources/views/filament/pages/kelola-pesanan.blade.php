@@ -126,7 +126,7 @@
                                 <th class="py-3 px-4">Ringkasan Barang</th>
                                 <th class="py-3 px-4 text-center">Progres</th>
                                 <th class="py-3 px-4 text-center">Status</th>
-                                <th class="py-3 px-4 text-center min-w-[200px]">Aksi</th>
+                                <th class="py-3 px-4 text-center min-w-[300px]">Aksi</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -189,7 +189,14 @@
                                         @endif
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
-                                        <div class="inline-flex items-center justify-center gap-2">
+                                        <div class="inline-flex items-center justify-center gap-2 flex-wrap">
+                                            <a href="{{ route('kelola-pesanan.pdf', ['record' => $row->id]) }}"
+                                               target="_blank"
+                                               class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 text-xs font-bold transition">
+                                                <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
+                                                <span>Cetak PDF</span>
+                                            </a>
+
                                             <a href="{{ \App\Filament\Pages\EditPesanan::getUrl(['record' => $row->id]) }}"
                                                wire:navigate
                                                class="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 px-3 py-1.5 text-xs font-bold transition">

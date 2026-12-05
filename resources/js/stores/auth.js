@@ -16,6 +16,7 @@ export const useAuthStore = defineStore('auth', {
         isRuangDokter: (state) => state.user?.role === 'ruang_dokter',
         isGudangCabang: (state) => state.user?.role === 'gudang_cabang',
         isApotek: (state) => state.user?.role === 'apotek',
+        isMarketplace: (state) => state.user?.role === 'marketplace' || state.user?.email === 'marketplace@wms.com',
         userCabang: (state) => state.user?.cabang || 'Gudang Pusat',
     },
 

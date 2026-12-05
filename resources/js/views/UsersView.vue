@@ -122,6 +122,7 @@
                 <option value="ruang_dokter">Ruang Dokter</option>
                 <option value="gudang_cabang">Gudang Cabang</option>
                 <option value="apotek">Apotek</option>
+                <option value="marketplace">Marketplace (Packing &amp; Resi)</option>
               </select>
             </div>
 

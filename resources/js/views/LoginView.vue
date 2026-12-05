@@ -93,9 +93,17 @@
           <button
             @click="quickFill('apotekcianjur@wms.com', 'hsksecret0208')"
             type="button"
-            class="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium text-left truncate border border-slate-100 transition col-span-2 text-center"
+            class="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-medium text-left truncate border border-slate-100 transition"
           >
             💊 Apotek Cianjur
+          </button>
+          <!-- Marketplace -->
+          <button
+            @click="quickFill('marketplace@wms.com', 'password123')"
+            type="button"
+            class="p-2 rounded-xl bg-orange-50/80 hover:bg-orange-100 text-orange-900 font-bold text-left truncate border border-orange-200 transition"
+          >
+            🛍️ Marketplace (MP)
           </button>
         </div>
       </div>
@@ -149,7 +157,13 @@ const handleLogin = async () => {
       return;
     }
 
-    // 2. Jika Cabang, arahkan ke Kelola Barang Masuk (/barang-masuk)
+    // 2. Jika Marketplace, arahkan khusus ke Packing & Pengiriman Marketplace (/marketplace)
+    if (authStore.isMarketplace) {
+      router.replace('/marketplace');
+      return;
+    }
+
+    // 3. Jika Cabang, arahkan ke Kelola Barang Masuk (/barang-masuk)
     router.replace('/barang-masuk');
   } else {
     errorMessage.value = res.message;

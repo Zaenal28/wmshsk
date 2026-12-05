@@ -11,7 +11,14 @@
                 <span>Kembali ke Kelola Pesanan Barang</span>
             </a>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('kelola-pesanan.pdf', ['record' => $recordId]) }}"
+                   target="_blank"
+                   class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 text-xs shadow-sm transition">
+                    <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
+                    <span>Cetak PDF</span>
+                </a>
+
                 <span class="text-xs font-bold text-slate-600 dark:text-slate-300">
                     Progres: {{ $progres['selesai'] }} / {{ $progres['total'] }} Barang Selesai
                 </span>

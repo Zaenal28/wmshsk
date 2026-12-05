@@ -1,21 +1,63 @@
 <template>
-  <div class="min-h-screen bg-slate-50 flex">
-    <!-- Sidebar -->
-    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col shrink-0">
-      <!-- Brand Header -->
-      <div class="h-16 flex items-center gap-3 px-5 border-b border-slate-100">
-        <img src="/images/logo-hsk.png" alt="HSK Logo" class="h-8 w-auto object-contain" />
-        <div class="leading-tight">
-          <div class="text-xs font-bold text-slate-900 uppercase tracking-wider">HSK Secret</div>
-          <div class="text-[11px] font-semibold text-blue-600 truncate max-w-[140px]">{{ authStore.userCabang }}</div>
+  <div class="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+    <!-- Mobile Top Navbar (Ramah HP Android & iPhone) -->
+    <header class="lg:hidden sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between shadow-2xs">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button
+          @click="mobileMenuOpen = !mobileMenuOpen"
+          type="button"
+          class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100"
+          aria-label="Menu"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <img src="/images/logo-hsk.png" alt="HSK Logo" class="h-7 w-auto object-contain shrink-0" />
+        <div class="leading-tight truncate">
+          <div class="text-xs font-extrabold text-slate-900 uppercase">HSK Secret</div>
+          <div class="text-[10px] font-bold text-blue-600 truncate">{{ authStore.userCabang }}</div>
         </div>
       </div>
 
+      <button
+        @click="handleLogout"
+        type="button"
+        class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-bold border border-rose-200"
+      >
+        Keluar
+      </button>
+    </header>
+
+    <!-- Backdrop Mobile Drawer -->
+    <div
+      v-if="mobileMenuOpen"
+      @click="mobileMenuOpen = false"
+      class="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs"
+    ></div>
+
+    <!-- Sidebar (Desktop static, Mobile slide-over) -->
+    <aside
+      class="fixed lg:static inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col shrink-0 transform transition-transform duration-200 lg:translate-x-0"
+      :class="mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'"
+    >
+      <!-- Brand Header -->
+      <div class="h-16 flex items-center justify-between gap-3 px-5 border-b border-slate-100">
+        <div class="flex items-center gap-3 min-w-0">
+          <img src="/images/logo-hsk.png" alt="HSK Logo" class="h-8 w-auto object-contain shrink-0" />
+          <div class="leading-tight min-w-0">
+            <div class="text-xs font-bold text-slate-900 uppercase tracking-wider">HSK Secret</div>
+            <div class="text-[11px] font-semibold text-blue-600 truncate max-w-[140px]">{{ authStore.userCabang }}</div>
+          </div>
+        </div>
+        <button @click="mobileMenuOpen = false" type="button" class="lg:hidden text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
       <!-- Navigation Links -->
-      <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <nav class="flex-1 p-3 space-y-1 overflow-y-auto" @click="mobileMenuOpen = false">
         <!-- Section: Super Admin Menu (Khusus Pengelola Akun) -->
         <div v-if="authStore.isSuperAdmin">
-          <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">MASTER & AKUN</div>
+          <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">MASTER &amp; AKUN</div>
           <router-link
             to="/users"
             active-class="bg-blue-50 text-blue-700 font-bold"
@@ -28,9 +70,24 @@
           </router-link>
         </div>
 
+        <!-- Section: Khusus Akun Marketplace (Packing, Resi & Bukti Foto) -->
+        <div v-else-if="authStore.isMarketplace">
+          <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">MARKETPLACE (MP)</div>
+          <router-link
+            to="/marketplace"
+            active-class="bg-blue-50 text-blue-700 font-bold"
+            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold transition"
+          >
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+            </svg>
+            <span>Packing &amp; Pengiriman MP</span>
+          </router-link>
+        </div>
+
         <!-- Section: Inventori & Transaksi (Khusus Akun Cabang) -->
-        <div v-if="!authStore.isSuperAdmin">
-          <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Inventori & Transaksi</div>
+        <div v-else>
+          <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Inventori &amp; Transaksi</div>
 
           <router-link
             to="/barang-masuk"
@@ -89,7 +146,7 @@
 
     <!-- Main Content Area -->
     <main class="flex-1 min-w-0 overflow-y-auto">
-      <div class="p-4 md:p-6 lg:p-8 w-full">
+      <div class="p-3 sm:p-5 lg:p-8 w-full">
         <slot />
       </div>
     </main>
@@ -97,11 +154,13 @@
 </template>
 
 <script setup>
+import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 
 const router = useRouter();
 const authStore = useAuthStore();
+const mobileMenuOpen = ref(false);
 
 const handleLogout = async () => {
   await authStore.logout();

@@ -6,6 +6,7 @@ import UsersView from '../views/UsersView.vue';
 import BarangMasukView from '../views/BarangMasukView.vue';
 import BarangKeluarView from '../views/BarangKeluarView.vue';
 import PermintaanBarangView from '../views/PermintaanBarangView.vue';
+import MarketplaceView from '../views/MarketplaceView.vue';
 
 const routes = [
   {
@@ -16,10 +17,13 @@ const routes = [
   },
   {
     path: '/',
-    redirect: (to) => {
+    redirect: () => {
       const auth = useAuthStore();
       if (auth.isSuperAdmin) {
         return { name: 'users' };
+      }
+      if (auth.isMarketplace) {
+        return { name: 'marketplace' };
       }
       return { name: 'barang-masuk' };
     },
@@ -31,22 +35,28 @@ const routes = [
     meta: { requiresAuth: true, superAdminOnly: true },
   },
   {
+    path: '/marketplace',
+    name: 'marketplace',
+    component: MarketplaceView,
+    meta: { requiresAuth: true, marketplaceOnly: true },
+  },
+  {
     path: '/barang-masuk',
     name: 'barang-masuk',
     component: BarangMasukView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, cabangOnly: true },
   },
   {
     path: '/barang-keluar',
     name: 'barang-keluar',
     component: BarangKeluarView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, cabangOnly: true },
   },
   {
     path: '/permintaan-barang',
     name: 'permintaan-barang',
     component: PermintaanBarangView,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, cabangOnly: true },
   },
   {
     path: '/:pathMatch(.*)*',
@@ -81,6 +91,9 @@ router.beforeEach(async (to, from, next) => {
     if (authStore.isSuperAdmin) {
       return next({ name: 'users' });
     }
+    if (authStore.isMarketplace) {
+      return next({ name: 'marketplace' });
+    }
     return next({ name: 'barang-masuk' });
   }
 
@@ -91,7 +104,17 @@ router.beforeEach(async (to, from, next) => {
 
   // Halaman khusus superadmin
   if (to.meta.superAdminOnly && !authStore.isSuperAdmin) {
-    return next({ name: 'barang-masuk' });
+    return next(authStore.isMarketplace ? { name: 'marketplace' } : { name: 'barang-masuk' });
+  }
+
+  // Halaman khusus akun Marketplace (hanya marketplace@wms.com / role marketplace)
+  if (to.meta.marketplaceOnly && !authStore.isMarketplace) {
+    return next(authStore.isSuperAdmin ? { name: 'users' } : { name: 'barang-masuk' });
+  }
+
+  // Akun Marketplace hanya boleh mengakses halaman Marketplace
+  if (to.meta.cabangOnly && authStore.isMarketplace) {
+    return next({ name: 'marketplace' });
   }
 
   next();
