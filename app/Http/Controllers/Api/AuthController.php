@@ -37,11 +37,13 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // Login ke session web agar Filament Admin (/admin) langsung terautentikasi otomatis
-        Auth::guard('web')->login($user, true);
-        if ($request->hasSession()) {
-            $request->session()->regenerate();
-            $request->session()->save();
+        // Login ke session web hanya untuk akun non-marketplace agar tidak memicu 403 di Filament /admin
+        if ($user->role !== 'marketplace') {
+            Auth::guard('web')->login($user, true);
+            if ($request->hasSession()) {
+                $request->session()->regenerate();
+                $request->session()->save();
+            }
         }
 
         return $this->respondWithToken($token, $user);
@@ -72,9 +74,16 @@ class AuthController extends Controller
     /**
      * Logout user & invalidate token
      */
-    public function logout(): JsonResponse
+    public function logout(Request $request): JsonResponse
     {
         Auth::guard('api')->logout();
+        if (Auth::guard('web')->check()) {
+            Auth::guard('web')->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+        }
         return response()->json([
             'success' => true,
             'message' => 'Berhasil logout.',

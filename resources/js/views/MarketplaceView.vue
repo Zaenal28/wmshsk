@@ -83,238 +83,11 @@
         </button>
       </div>
 
-      <!-- LANGKAH 1: SIAPKAN & SESUAIKAN BARANG PESANAN -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-visible relative z-30">
-        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between">
-          <div>
-            <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
-              1. Siapkan &amp; Sesuaikan Barang Pesanan
-            </h2>
-            <p class="text-[11px] text-slate-500">Pilih nama barang dan masukkan jumlah (bisa lebih dari 1 barang dalam 1 paket).</p>
-          </div>
-          <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 text-[11px] font-extrabold shrink-0">
-            {{ form.items.length }} Jenis • {{ totalFormQty }} Pcs
-          </span>
-        </div>
-
-        <div class="p-4 sm:p-5 space-y-3">
-          <!-- Input Tambah Barang (Searchable + Free Text) -->
-          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-            <div class="sm:col-span-7 relative">
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Cari / Ketik Nama Barang</label>
-              <input
-                v-model="productSearch"
-                @focus="showProductDropdown = true"
-                @input="showProductDropdown = true"
-                @blur="closeProductDropdownDelayed"
-                type="text"
-                placeholder="Ketik nama produk, misal: SS Sunscreen..."
-                autocomplete="off"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm text-slate-900 outline-none"
-              />
-              <!-- Dropdown Hasil Pencarian Master Produk -->
-              <div
-                v-if="showProductDropdown && filteredProducts.length > 0"
-                class="absolute z-50 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-2xl divide-y divide-slate-100"
-              >
-                <button
-                  v-for="prod in filteredProducts"
-                  :key="prod.id"
-                  type="button"
-                  @mousedown.prevent="selectProductOption(prod)"
-                  class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 text-xs flex items-center justify-between gap-2"
-                >
-                  <span class="font-bold text-slate-900">{{ prod.nama_barang }}</span>
-                  <span v-if="prod.kategori" class="text-[10px] text-slate-400 shrink-0">{{ prod.kategori }}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="sm:col-span-2">
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Jumlah</label>
-              <input
-                v-model.number="inputQty"
-                type="number"
-                min="1"
-                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 text-xs sm:text-sm text-center font-bold outline-none"
-              />
-            </div>
-
-            <div class="sm:col-span-3">
-              <button
-                type="button"
-                @click="addItemToList"
-                class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition"
-              >
-                + Tambah Barang
-              </button>
-            </div>
-          </div>
-
-          <!-- Daftar Barang Terpilih dengan Checklist Packing -->
-          <div v-if="form.items.length > 0" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-            <div
-              v-for="(item, idx) in form.items"
-              :key="idx"
-              class="p-3 flex items-center justify-between gap-2.5 transition"
-              :class="item.checked ? 'bg-emerald-50/60' : 'bg-white'"
-            >
-              <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
-                <input
-                  type="checkbox"
-                  v-model="item.checked"
-                  class="w-5 h-5 rounded-md text-emerald-600 border-slate-300 focus:ring-emerald-500 shrink-0"
-                />
-                <div class="min-w-0">
-                  <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">{{ item.nama_barang }}</div>
-                  <div class="text-[10px]" :class="item.checked ? 'text-emerald-600 font-bold' : 'text-slate-400'">
-                    {{ item.checked ? '✓ Sudah dicek & sesuai' : 'Centang jika barang sudah disiapkan' }}
-                  </div>
-                </div>
-              </label>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  @click="item.jumlah = Math.max(1, item.jumlah - 1)"
-                  class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"
-                >−</button>
-                <input
-                  v-model.number="item.jumlah"
-                  type="number"
-                  min="1"
-                  class="w-12 py-1 text-center text-xs font-extrabold rounded-lg border border-slate-300"
-                />
-                <button
-                  type="button"
-                  @click="item.jumlah = (item.jumlah || 0) + 1"
-                  class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"
-                >+</button>
-                <button
-                  type="button"
-                  @click="removeItem(idx)"
-                  class="ml-1 w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs"
-                  title="Hapus barang"
-                >✕</button>
-              </div>
-            </div>
-          </div>
-
-          <div v-else class="p-5 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
-            Belum ada barang ditambahkan. Cari/ketik nama barang di atas lalu klik <b>+ Tambah Barang</b>.
-          </div>
-        </div>
-      </div>
-
-      <!-- LANGKAH 2: FOTO BUKTI RESI & FOTO BARANG-BARANG (2 SLOT TERPISAH) -->
+      <!-- LANGKAH 1: SCAN RESI & INPUT DATA PEMBELI -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200">
           <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
-            2. Ambil Bukti Foto Resi &amp; Foto Barang-Barang
-          </h2>
-          <p class="text-[11px] text-slate-500">
-            Gunakan <b>Kamera HP (HD+Flash)</b> untuk hasil paling jernih &amp; flash penuh di Android/iPhone. Foto otomatis dikompres agar ringan.
-          </p>
-        </div>
-
-        <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <!-- SLOT 1: FOTO RESI -->
-          <div class="rounded-2xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/50">
-            <div class="flex items-center justify-between">
-              <div class="text-xs font-extrabold text-slate-800">🧾 Foto 1: Foto Resi</div>
-              <span v-if="fotoResiSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                ✓ {{ fotoResiSizeKb }} KB
-              </span>
-            </div>
-
-            <!-- Preview Foto Resi -->
-            <div v-if="fotoResiPreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
-              <img :src="fotoResiPreview" alt="Preview Foto Resi" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoResiPreview" />
-              <button
-                type="button"
-                @click="clearPhoto('resi')"
-                class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[10px] font-bold shadow"
-              >
-                Hapus
-              </button>
-            </div>
-            <div v-else class="rounded-xl border-2 border-dashed border-slate-300 bg-white aspect-[4/3] flex flex-col items-center justify-center text-slate-400 text-xs gap-1 p-4 text-center">
-              <span class="text-2xl">🧾</span>
-              <span class="font-semibold text-slate-500">Belum ada Foto Resi</span>
-            </div>
-
-            <!-- Tombol Ambil Foto Resi -->
-            <div class="grid grid-cols-3 gap-1.5">
-              <label class="py-2 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold text-center cursor-pointer transition flex items-center justify-center gap-1">
-                <span>📷 Kamera HP</span>
-                <input type="file" accept="image/*" capture="environment" class="hidden" @change="(e) => handleNativePhoto(e, 'resi')" />
-              </label>
-              <button
-                type="button"
-                @click="openLiveCamera('resi')"
-                class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition"
-              >
-                🎥 Live Web
-              </button>
-              <label class="py-2 px-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold text-center cursor-pointer transition">
-                <span>🖼️ Galeri</span>
-                <input type="file" accept="image/*" class="hidden" @change="(e) => handleNativePhoto(e, 'resi')" />
-              </label>
-            </div>
-          </div>
-
-          <!-- SLOT 2: FOTO BARANG-BARANG -->
-          <div class="rounded-2xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/50">
-            <div class="flex items-center justify-between">
-              <div class="text-xs font-extrabold text-slate-800">📦 Foto 2: Foto Barang-Barang</div>
-              <span v-if="fotoBarangSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                ✓ {{ fotoBarangSizeKb }} KB
-              </span>
-            </div>
-
-            <!-- Preview Foto Barang -->
-            <div v-if="fotoBarangPreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
-              <img :src="fotoBarangPreview" alt="Preview Foto Barang" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoBarangPreview" />
-              <button
-                type="button"
-                @click="clearPhoto('barang')"
-                class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[10px] font-bold shadow"
-              >
-                Hapus
-              </button>
-            </div>
-            <div v-else class="rounded-xl border-2 border-dashed border-slate-300 bg-white aspect-[4/3] flex flex-col items-center justify-center text-slate-400 text-xs gap-1 p-4 text-center">
-              <span class="text-2xl">📦</span>
-              <span class="font-semibold text-slate-500">Belum ada Foto Barang</span>
-            </div>
-
-            <!-- Tombol Ambil Foto Barang -->
-            <div class="grid grid-cols-3 gap-1.5">
-              <label class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold text-center cursor-pointer transition flex items-center justify-center gap-1">
-                <span>📷 Kamera HP</span>
-                <input type="file" accept="image/*" capture="environment" class="hidden" @change="(e) => handleNativePhoto(e, 'barang')" />
-              </label>
-              <button
-                type="button"
-                @click="openLiveCamera('barang')"
-                class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition"
-              >
-                🎥 Live Web
-              </button>
-              <label class="py-2 px-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold text-center cursor-pointer transition">
-                <span>🖼️ Galeri</span>
-                <input type="file" accept="image/*" class="hidden" @change="(e) => handleNativePhoto(e, 'barang')" />
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- LANGKAH 3: SCAN RESI & INPUT DATA PEMBELI -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200">
-          <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
-            3. Scan Barcode Resi &amp; Data Pembeli
+            1. Scan Barcode Resi &amp; Data Pembeli
           </h2>
           <p class="text-[11px] text-slate-500">Klik tombol Scan Barcode agar tidak perlu mengetik nomor resi panjang secara manual.</p>
         </div>
@@ -456,6 +229,233 @@
                 placeholder="Misal: Tambah bubble wrap / bonus pouch..."
                 class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:border-blue-600 text-xs sm:text-sm outline-none"
               />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LANGKAH 2: SIAPKAN & SESUAIKAN BARANG PESANAN -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-visible relative z-30">
+        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 rounded-t-2xl flex items-center justify-between">
+          <div>
+            <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
+              2. Siapkan &amp; Sesuaikan Barang Pesanan
+            </h2>
+            <p class="text-[11px] text-slate-500">Pilih nama barang dan masukkan jumlah (bisa lebih dari 1 barang dalam 1 paket).</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 text-[11px] font-extrabold shrink-0">
+            {{ form.items.length }} Jenis • {{ totalFormQty }} Pcs
+          </span>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-3">
+          <!-- Input Tambah Barang (Searchable + Free Text) -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+            <div class="sm:col-span-7 relative">
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Cari / Ketik Nama Barang</label>
+              <input
+                v-model="productSearch"
+                @focus="showProductDropdown = true"
+                @input="showProductDropdown = true"
+                @blur="closeProductDropdownDelayed"
+                type="text"
+                placeholder="Ketik nama produk, misal: SS Sunscreen..."
+                autocomplete="off"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm text-slate-900 outline-none"
+              />
+              <!-- Dropdown Hasil Pencarian Master Produk -->
+              <div
+                v-if="showProductDropdown && filteredProducts.length > 0"
+                class="absolute z-50 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-2xl divide-y divide-slate-100"
+              >
+                <button
+                  v-for="prod in filteredProducts"
+                  :key="prod.id"
+                  type="button"
+                  @mousedown.prevent="selectProductOption(prod)"
+                  class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 text-xs flex items-center justify-between gap-2"
+                >
+                  <span class="font-bold text-slate-900">{{ prod.nama_barang }}</span>
+                  <span v-if="prod.kategori" class="text-[10px] text-slate-400 shrink-0">{{ prod.kategori }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Jumlah</label>
+              <input
+                v-model.number="inputQty"
+                type="number"
+                min="1"
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 text-xs sm:text-sm text-center font-bold outline-none"
+              />
+            </div>
+
+            <div class="sm:col-span-3">
+              <button
+                type="button"
+                @click="addItemToList"
+                class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-xs font-extrabold shadow-xs transition"
+              >
+                + Tambah Barang
+              </button>
+            </div>
+          </div>
+
+          <!-- Daftar Barang Terpilih dengan Checklist Packing -->
+          <div v-if="form.items.length > 0" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+            <div
+              v-for="(item, idx) in form.items"
+              :key="idx"
+              class="p-3 flex items-center justify-between gap-2.5 transition"
+              :class="item.checked ? 'bg-emerald-50/60' : 'bg-white'"
+            >
+              <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                <input
+                  type="checkbox"
+                  v-model="item.checked"
+                  class="w-5 h-5 rounded-md text-emerald-600 border-slate-300 focus:ring-emerald-500 shrink-0"
+                />
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">{{ item.nama_barang }}</div>
+                  <div class="text-[10px]" :class="item.checked ? 'text-emerald-600 font-bold' : 'text-slate-400'">
+                    {{ item.checked ? '✓ Sudah dicek & sesuai' : 'Centang jika barang sudah disiapkan' }}
+                  </div>
+                </div>
+              </label>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  @click="item.jumlah = Math.max(1, item.jumlah - 1)"
+                  class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"
+                >−</button>
+                <input
+                  v-model.number="item.jumlah"
+                  type="number"
+                  min="1"
+                  class="w-12 py-1 text-center text-xs font-extrabold rounded-lg border border-slate-300"
+                />
+                <button
+                  type="button"
+                  @click="item.jumlah = (item.jumlah || 0) + 1"
+                  class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700"
+                >+</button>
+                <button
+                  type="button"
+                  @click="removeItem(idx)"
+                  class="ml-1 w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs"
+                  title="Hapus barang"
+                >✕</button>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="p-5 rounded-xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500">
+            Belum ada barang ditambahkan. Cari/ketik nama barang di atas lalu klik <b>+ Tambah Barang</b>.
+          </div>
+        </div>
+      </div>
+
+      <!-- LANGKAH 3: FOTO BUKTI RESI & FOTO BARANG-BARANG (DOKUMENTASI TERAKHIR SEBELUM SIMPAN) -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+          <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
+            3. Ambil Bukti Foto Resi &amp; Foto Barang-Barang
+          </h2>
+          <p class="text-[11px] text-slate-500">
+            Gunakan <b>Kamera HP (HD+Flash)</b> untuk hasil paling jernih &amp; flash penuh di Android/iPhone. Foto otomatis dikompres agar ringan.
+          </p>
+        </div>
+
+        <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- SLOT 1: FOTO RESI -->
+          <div class="rounded-2xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/50">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-extrabold text-slate-800">🧾 Foto 1: Foto Resi</div>
+              <span v-if="fotoResiSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                ✓ {{ fotoResiSizeKb }} KB
+              </span>
+            </div>
+
+            <!-- Preview Foto Resi -->
+            <div v-if="fotoResiPreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
+              <img :src="fotoResiPreview" alt="Preview Foto Resi" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoResiPreview" />
+              <button
+                type="button"
+                @click="clearPhoto('resi')"
+                class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[10px] font-bold shadow"
+              >
+                Hapus
+              </button>
+            </div>
+            <div v-else class="rounded-xl border-2 border-dashed border-slate-300 bg-white aspect-[4/3] flex flex-col items-center justify-center text-slate-400 text-xs gap-1 p-4 text-center">
+              <span class="text-2xl">🧾</span>
+              <span class="font-semibold text-slate-500">Belum ada Foto Resi</span>
+            </div>
+
+            <!-- Tombol Ambil Foto Resi -->
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="py-2 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold text-center cursor-pointer transition flex items-center justify-center gap-1">
+                <span>📷 Kamera HP</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" @change="(e) => handleNativePhoto(e, 'resi')" />
+              </label>
+              <button
+                type="button"
+                @click="openLiveCamera('resi')"
+                class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition"
+              >
+                🎥 Live Web
+              </button>
+              <label class="py-2 px-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold text-center cursor-pointer transition">
+                <span>🖼️ Galeri</span>
+                <input type="file" accept="image/*" class="hidden" @change="(e) => handleNativePhoto(e, 'resi')" />
+              </label>
+            </div>
+          </div>
+
+          <!-- SLOT 2: FOTO BARANG-BARANG -->
+          <div class="rounded-2xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/50">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-extrabold text-slate-800">📦 Foto 2: Foto Barang-Barang</div>
+              <span v-if="fotoBarangSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                ✓ {{ fotoBarangSizeKb }} KB
+              </span>
+            </div>
+
+            <!-- Preview Foto Barang -->
+            <div v-if="fotoBarangPreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
+              <img :src="fotoBarangPreview" alt="Preview Foto Barang" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoBarangPreview" />
+              <button
+                type="button"
+                @click="clearPhoto('barang')"
+                class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600/90 text-white text-[10px] font-bold shadow"
+              >
+                Hapus
+              </button>
+            </div>
+            <div v-else class="rounded-xl border-2 border-dashed border-slate-300 bg-white aspect-[4/3] flex flex-col items-center justify-center text-slate-400 text-xs gap-1 p-4 text-center">
+              <span class="text-2xl">📦</span>
+              <span class="font-semibold text-slate-500">Belum ada Foto Barang</span>
+            </div>
+
+            <!-- Tombol Ambil Foto Barang -->
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold text-center cursor-pointer transition flex items-center justify-center gap-1">
+                <span>📷 Kamera HP</span>
+                <input type="file" accept="image/*" capture="environment" class="hidden" @change="(e) => handleNativePhoto(e, 'barang')" />
+              </label>
+              <button
+                type="button"
+                @click="openLiveCamera('barang')"
+                class="py-2 px-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition"
+              >
+                🎥 Live Web
+              </button>
+              <label class="py-2 px-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold text-center cursor-pointer transition">
+                <span>🖼️ Galeri</span>
+                <input type="file" accept="image/*" class="hidden" @change="(e) => handleNativePhoto(e, 'barang')" />
+              </label>
             </div>
           </div>
         </div>

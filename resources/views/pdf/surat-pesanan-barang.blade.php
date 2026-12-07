@@ -184,14 +184,15 @@
     <table class="items-table">
         <thead>
             <tr>
-                <th style="width: 5%;">NO</th>
-                <th style="width: 30%;">NAMA BARANG</th>
-                <th style="width: 8%;">RATA 3 BLN</th>
-                <th style="width: 8%;">RATA 1 BLN</th>
-                <th style="width: 7%;">STOK</th>
-                <th style="width: 12%;">JUMLAH PESAN</th>
+                <th style="width: 4%;">NO</th>
+                <th style="width: 26%;">NAMA BARANG</th>
+                <th style="width: 7%;">RATA 3 BLN</th>
+                <th style="width: 7%;">RATA 1 BLN</th>
+                <th style="width: 6%;">STOK</th>
+                <th style="width: 10%;">JUMLAH PESAN</th>
+                <th style="width: 11%;">TANGGAL PESAN</th>
                 <th style="width: 11%;">STATUS</th>
-                <th style="width: 19%;">KETERANGAN</th>
+                <th style="width: 18%;">KETERANGAN</th>
             </tr>
         </thead>
         <tbody>
@@ -203,12 +204,13 @@
                     <td class="text-center">{{ $item->rata_1_bulan }}</td>
                     <td class="text-center">{{ $item->stok_saat_pesan }}</td>
                     <td class="text-center font-bold">{{ $item->jumlah_pesan }}</td>
+                    <td class="text-center">&nbsp;</td>
                     <td class="text-center">{{ $item->status }}</td>
                     <td class="text-left">{{ $item->keterangan ?: '-' }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="8" class="text-center">Tidak ada daftar barang pesanan</td>
+                    <td colspan="9" class="text-center">Tidak ada daftar barang pesanan</td>
                 </tr>
             @endforelse
         </tbody>
