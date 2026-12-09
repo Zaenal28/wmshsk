@@ -82,7 +82,14 @@
                                 </div>
                             </td>
                             <td class="text-right font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-                                {{ number_format($item->jumlah, 0, ',', '.') }}
+                                <div>{{ number_format($item->jumlah, 0, ',', '.') }}</div>
+                                @if ($item->info_sisa_eceran)
+                                    <div class="mt-0.5">
+                                        <span class="inline-block px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                            💧 {{ $item->info_sisa_eceran }}
+                                        </span>
+                                    </div>
+                                @endif
                             </td>
                             <td class="tabular-nums text-slate-600 dark:text-slate-300">
                                 {{ $item->tanggal_masuk ? $item->tanggal_masuk->format('j/n/y') : '-' }}

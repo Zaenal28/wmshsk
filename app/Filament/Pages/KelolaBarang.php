@@ -61,6 +61,10 @@ class KelolaBarang extends Page
                 'nama_barang',
                 'status_racikan',
                 'jumlah',
+                'satuan',
+                'isi_per_kemasan',
+                'satuan_eceran',
+                'sisa_eceran',
                 'tanggal_masuk',
                 'tanggal_expired',
             ])

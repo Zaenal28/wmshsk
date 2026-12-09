@@ -88,6 +88,14 @@
                     <div class="mt-1 text-base font-bold text-blue-600 dark:text-blue-400 tabular-nums">
                         {{ number_format($barang->jumlah, 0, ',', '.') }} {{ $barang->satuan ?: 'Pcs' }}
                     </div>
+                    @if ($barang->isi_per_kemasan && $barang->satuan_eceran)
+                        <div class="mt-1 text-xs text-indigo-700 dark:text-indigo-300 font-semibold">
+                            1 {{ $barang->satuan ?: 'kemasan' }} = {{ $barang->isi_per_kemasan }} {{ $barang->satuan_eceran }}
+                            @if ($barang->sisa_eceran > 0)
+                                • <span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50">Sisa terbuka: {{ $barang->sisa_eceran }}/{{ $barang->isi_per_kemasan }} {{ $barang->satuan_eceran }}</span>
+                            @endif
+                        </div>
+                    @endif
                 </div>
 
                 <div class="p-4 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200/70 dark:border-gray-700">

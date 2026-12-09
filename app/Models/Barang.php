@@ -25,6 +25,9 @@ class Barang extends Model
         'kategori',
         'alokasi_penyimpanan',
         'satuan',
+        'isi_per_kemasan',
+        'satuan_eceran',
+        'sisa_eceran',
         'harga_barang',
         'cabang',
         'user_id',
@@ -39,10 +42,149 @@ class Barang extends Model
     {
         return [
             'jumlah' => 'integer',
+            'isi_per_kemasan' => 'integer',
+            'sisa_eceran' => 'integer',
             'tanggal_masuk' => 'date',
             'tanggal_expired' => 'date',
             'harga_barang' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Cek apakah satuan pemakaian ini merupakan satuan eceran (mis. tetes / gram) dari kemasan utuh (mis. botol / pot)
+     */
+    public function isSatuanEceran(string $satuanPakai): bool
+    {
+        return (int) $this->isi_per_kemasan > 0
+            && ! empty($this->satuan_eceran)
+            && strcasecmp(trim($satuanPakai), trim((string) $this->satuan_eceran)) === 0;
+    }
+
+    /**
+     * Simulasi / eksekusi pemakaian bahan racikan (mendukung pelacakan sisa botol terbuka untuk tetes / gram).
+     * Mengembalikan array detail: ['cukup', 'stok_utuh_dikurangi', 'sisa_sebelum', 'sisa_sesudah', 'catatan', 'error']
+     */
+    public function hitungPemakaianBahan(int $qtyPakai, string $satuanPakai): array
+    {
+        $satuanUtuh = $this->satuan ?: 'pcs';
+
+        if ($this->isSatuanEceran($satuanPakai)) {
+            $isi = (int) $this->isi_per_kemasan;
+            $sisaSebelum = max(0, (int) $this->sisa_eceran);
+            $satuanEcer = $this->satuan_eceran;
+
+            if ($sisaSebelum >= $qtyPakai) {
+                $botolDibuka = 0;
+                $sisaSesudah = $sisaSebelum - $qtyPakai;
+                $catatan = $sisaSesudah > 0
+                    ? "Pakai sisa {$satuanUtuh} terbuka (sisa {$sisaSesudah}/{$isi} {$satuanEcer})"
+                    : "Habiskan sisa {$satuanUtuh} terbuka (sisa 0/{$isi} {$satuanEcer})";
+            } else {
+                $kekurangan = $qtyPakai - $sisaSebelum;
+                $botolDibuka = (int) ceil($kekurangan / $isi);
+                $sisaSesudah = ($botolDibuka * $isi) - $kekurangan;
+
+                if ((int) $this->jumlah < $botolDibuka) {
+                    return [
+                        'cukup' => false,
+                        'stok_utuh_dikurangi' => $botolDibuka,
+                        'sisa_sebelum' => $sisaSebelum,
+                        'sisa_sesudah' => $sisaSesudah,
+                        'catatan' => '',
+                        'error' => "Stok '{$this->nama_barang}' tidak mencukupi (butuh buka {$botolDibuka} {$satuanUtuh}, tersedia {$this->jumlah} {$satuanUtuh} + sisa {$sisaSebelum} {$satuanEcer}).",
+                    ];
+                }
+
+                $catatan = $sisaSesudah > 0
+                    ? "Buka {$botolDibuka} {$satuanUtuh} (sisa {$sisaSesudah}/{$isi} {$satuanEcer})"
+                    : "Buka {$botolDibuka} {$satuanUtuh} (habis pas)";
+            }
+
+            return [
+                'cukup' => true,
+                'is_eceran' => true,
+                'stok_utuh_dikurangi' => $botolDibuka,
+                'sisa_sebelum' => $sisaSebelum,
+                'sisa_sesudah' => $sisaSesudah,
+                'catatan' => $catatan,
+                'error' => null,
+            ];
+        }
+
+        // Bahan satuan utuh (tube, botol, caps, pot)
+        if ((int) $this->jumlah < $qtyPakai) {
+            return [
+                'cukup' => false,
+                'is_eceran' => false,
+                'stok_utuh_dikurangi' => $qtyPakai,
+                'sisa_sebelum' => null,
+                'sisa_sesudah' => null,
+                'catatan' => '',
+                'error' => "Stok bahan '{$this->nama_barang}' tidak mencukupi (butuh {$qtyPakai} {$satuanPakai}, tersedia {$this->jumlah} {$satuanUtuh}).",
+            ];
+        }
+
+        return [
+            'cukup' => true,
+            'is_eceran' => false,
+            'stok_utuh_dikurangi' => $qtyPakai,
+            'sisa_sebelum' => null,
+            'sisa_sesudah' => null,
+            'catatan' => "-{$qtyPakai} {$satuanPakai}",
+            'error' => null,
+        ];
+    }
+
+    /**
+     * Terapkan pemakaian bahan ke database (panggil di dalam DB::transaction dengan lockForUpdate)
+     */
+    public function terapkanPemakaianBahan(int $qtyPakai, string $satuanPakai): array
+    {
+        $hasil = $this->hitungPemakaianBahan($qtyPakai, $satuanPakai);
+        if (! $hasil['cukup']) {
+            throw new \RuntimeException($hasil['error']);
+        }
+
+        $update = [];
+        if ($hasil['stok_utuh_dikurangi'] > 0) {
+            $update['jumlah'] = max(0, (int) $this->jumlah - $hasil['stok_utuh_dikurangi']);
+        }
+        if ($hasil['is_eceran']) {
+            $update['sisa_eceran'] = $hasil['sisa_sesudah'];
+        }
+        if (! empty($update)) {
+            $this->update($update);
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Rollback / kembalikan pemakaian bahan saat transaksi racikan dibatalkan
+     */
+    public function kembalikanPemakaianBahan(int $qtyPakai, string $satuanPakai, int $stokUtuhDikurangi = 0): void
+    {
+        if ($this->isSatuanEceran($satuanPakai)) {
+            $isi = (int) $this->isi_per_kemasan;
+            $totalEceran = ((int) $this->jumlah * $isi) + max(0, (int) $this->sisa_eceran) + $qtyPakai;
+            $this->update([
+                'jumlah' => intdiv($totalEceran, $isi),
+                'sisa_eceran' => $totalEceran % $isi,
+            ]);
+            return;
+        }
+
+        $kembali = $stokUtuhDikurangi > 0 ? $stokUtuhDikurangi : $qtyPakai;
+        $this->increment('jumlah', $kembali);
+    }
+
+    public function getInfoSisaEceranAttribute(): ?string
+    {
+        if ((int) $this->isi_per_kemasan > 0 && ! empty($this->satuan_eceran) && (int) $this->sisa_eceran > 0) {
+            return "Sisa terbuka: {$this->sisa_eceran}/{$this->isi_per_kemasan} {$this->satuan_eceran}";
+        }
+
+        return null;
     }
 
     public function barangKeluarItems(): HasMany

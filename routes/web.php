@@ -4,6 +4,7 @@ use App\Models\BarangKeluar;
 use App\Models\Invoice;
 use App\Models\PermintaanBarang;
 use App\Models\PesananBarang;
+use App\Models\Racikan;
 use App\Models\StockOpname;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Route;
@@ -92,6 +93,13 @@ Route::middleware(['web', 'auth'])->group(function () {
         $pdf = Pdf::loadView('pdf.surat-pesanan-barang', ['data' => $data])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);
     })->name('kelola-pesanan.pdf');
+
+    Route::get('/admin/kelola-racikan/{record}/pdf', function (int|string $record) {
+        $data = Racikan::with(['items.bahans.bahanBarang', 'bahans.bahanBarang'])->findOrFail($record);
+        $safeFilename = 'Surat-Bahan-Racikan-' . str_replace(['/', '\\', ' '], '-', $data->kode_racik) . '.pdf';
+        $pdf = Pdf::loadView('pdf.surat-barang-keluar-racikan', ['data' => $data])->setPaper('a4', 'portrait');
+        return $pdf->stream($safeFilename);
+    })->name('kelola-racikan.pdf');
 
     Route::get('/admin/stock-opname/{record}/pdf', function (int|string $record) {
         $opname = StockOpname::with('items')->findOrFail($record);
