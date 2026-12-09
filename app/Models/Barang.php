@@ -373,7 +373,6 @@ class Barang extends Model
             'KOREAN LUX' => 'KOREAN LUX',
             'Bahan Racik' => 'Bahan Racik',
             'bahan racik D10/ Penggnti LGNC' => 'bahan racik D10/ Penggnti LGNC',
-            'LGNC' => 'LGNC',
             'SMO' => 'SMO',
             'DEEPORE' => 'DEEPORE',
             'Injeksi + dokter' => 'Injeksi + dokter',
@@ -397,8 +396,13 @@ class Barang extends Model
 
         $fromSession = session('custom_kategori_barang', []);
 
-        // Gabungkan seluruh kategori unik
+        // Gabungkan seluruh kategori unik & pastikan LGNC selalu distandarkan menjadi Cream Malam
         $all = array_merge($orderedDefaults, $fromBarangs, $fromPerencanaan, $fromSession);
+        foreach (array_keys($all) as $k) {
+            if (strcasecmp(trim((string) $k), 'LGNC') === 0) {
+                unset($all[$k]);
+            }
+        }
 
         return $all;
     }

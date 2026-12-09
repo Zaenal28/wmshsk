@@ -2,10 +2,11 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class PermintaanBarang extends Model
 {
@@ -61,5 +62,37 @@ class PermintaanBarang extends Model
             'Gudang Bandung',
             'Gudang PWK',
         ];
+    }
+
+    /**
+     * Kelompokkan item permintaan berdasarkan urutan kategori baku Stok Gudang Pusat
+     * (kategori yang tidak diminta otomatis dilewati)
+     */
+    public function getItemsGroupedByKategoriAttribute(): Collection
+    {
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : $this->items()->with('barang')->get();
+
+        $resolved = $items->map(function (PermintaanBarangItem $it) {
+            $kat = $it->kategori;
+            if (! $kat && $it->barang_id) {
+                $kat = $it->barang?->kategori;
+            }
+            if (! $kat) {
+                $std = PerencanaanStok::standardizeProductName($it->nama_barang);
+                $kat = PerencanaanStok::where('nama_barang', $std)
+                    ->orWhere('nama_barang', $it->nama_barang)
+                    ->value('kategori');
+            }
+            $it->resolved_kategori = PerencanaanStok::standardizeKategori($kat, 'Lainnya');
+
+            return $it;
+        });
+
+        return $resolved
+            ->groupBy('resolved_kategori')
+            ->sortBy(fn ($group, $kategori) => sprintf('%04d_%s', BarangKeluar::getKategoriRank($kategori), strtolower((string) $kategori)))
+            ->map(fn ($group) => $group->sortBy('nama_barang', SORT_NATURAL | SORT_FLAG_CASE)->values());
     }
 }

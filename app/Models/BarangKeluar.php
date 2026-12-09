@@ -6,6 +6,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class BarangKeluar extends Model
 {
@@ -180,5 +181,228 @@ class BarangKeluar extends Model
 
             $perencanaan->update($updateData);
         }
+    }
+
+    /**
+     * Urutan kategori baku sesuai halaman Stok Gudang Pusat
+     */
+    public static function getUrutanKategori(): array
+    {
+        return [
+            'pembersih',
+            'sabun',
+            'sunblock',
+            'pelembab',
+            'serum',
+            'cream malam',
+            'toner',
+            'masker',
+            'bedak',
+            'lainnya',
+            'obat',
+            'vit',
+            'treatment equiment',
+            'treatment equipment',
+            'korean lux',
+            'kebutuhan treatment',
+            'bahan racik',
+            'bahan racik d10/ penggnti lgnc',
+            'smo',
+            'deepore',
+            'injeksi + dokter',
+            'lain-lain',
+        ];
+    }
+
+    public static function getKategoriRank(?string $kategori): int
+    {
+        $orderMap = array_flip(static::getUrutanKategori());
+        $std = PerencanaanStok::standardizeKategori($kategori, 'Lainnya');
+        $key = strtolower(trim($std));
+
+        return $orderMap[$key] ?? 999;
+    }
+
+    /**
+     * Urutkan daftar array item barang keluar secara otomatis berdasarkan urutan kategori Stok Gudang Pusat
+     */
+    public static function sortItemsByKategori(array $items): array
+    {
+        foreach ($items as &$item) {
+            $item['kategori'] = PerencanaanStok::standardizeKategori($item['kategori'] ?? null, 'Lainnya');
+        }
+        unset($item);
+
+        usort($items, function (array $a, array $b) {
+            $ra = static::getKategoriRank($a['kategori'] ?? 'Lainnya');
+            $rb = static::getKategoriRank($b['kategori'] ?? 'Lainnya');
+            if ($ra !== $rb) {
+                return $ra <=> $rb;
+            }
+
+            $katCmp = strcasecmp((string) ($a['kategori'] ?? ''), (string) ($b['kategori'] ?? ''));
+            if ($katCmp !== 0) {
+                return $katCmp;
+            }
+
+            return strcasecmp((string) ($a['nama_barang'] ?? ''), (string) ($b['nama_barang'] ?? ''));
+        });
+
+        return array_values($items);
+    }
+
+    /**
+     * Ambil daftar kategori & katalog produk langsung dari halaman Stok Gudang Pusat (PerencanaanStok)
+     * diperkaya dengan stok tersedia & tanggal expired dari master Barang.
+     */
+    public static function getKatalogStokGudangPusat(?string $tanggal = null): array
+    {
+        $targetPeriode = $tanggal ? Carbon::parse($tanggal)->format('Y-m') : now()->format('Y-m');
+
+        $perencanaanList = PerencanaanStok::where('periode', $targetPeriode)
+            ->where('tipe_periode', 'bulanan')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        // Fallback ke periode terbaru di Stok Gudang Pusat jika bulan target belum terisi
+        if ($perencanaanList->isEmpty()) {
+            $latestPeriode = PerencanaanStok::where('tipe_periode', 'bulanan')
+                ->orderBy('periode', 'desc')
+                ->value('periode');
+
+            if ($latestPeriode) {
+                $perencanaanList = PerencanaanStok::where('periode', $latestPeriode)
+                    ->where('tipe_periode', 'bulanan')
+                    ->orderBy('id', 'asc')
+                    ->get();
+            }
+        }
+
+        $allBarangs = Barang::orderBy('no', 'asc')->get();
+        $barangsById = $allBarangs->keyBy('id');
+        $barangsByStdName = $allBarangs->keyBy(fn ($b) => strtolower(PerencanaanStok::standardizeProductName($b->nama_barang)));
+
+        $produk = [];
+        $seen = [];
+
+        $parseExpToDate = function (?Barang $barang, ?string $exp1): string {
+            if ($barang?->tanggal_expired) {
+                return $barang->tanggal_expired->format('Y-m-d');
+            }
+            if ($exp1 && preg_match('/^(\d{1,2})\/(\d{4})$/', trim($exp1), $m)) {
+                return sprintf('%04d-%02d-01', (int) $m[2], (int) $m[1]);
+            }
+
+            return '';
+        };
+
+        foreach ($perencanaanList as $ps) {
+            $stdKey = strtolower(PerencanaanStok::standardizeProductName($ps->nama_barang));
+            if (isset($seen[$stdKey])) {
+                continue;
+            }
+            $seen[$stdKey] = true;
+
+            $barang = ($ps->barang_id ? $barangsById->get($ps->barang_id) : null) ?? $barangsByStdName->get($stdKey);
+            $expDate = $parseExpToDate($barang, $ps->expired_1);
+
+            $produk[] = [
+                'key' => 'ps_' . $ps->id,
+                'perencanaan_stok_id' => $ps->id,
+                'barang_id' => $barang?->id ?? $ps->barang_id,
+                'no' => $barang ? (string) $barang->no : ((string) ($ps->no_urut ?: '-')),
+                'nama_barang' => $ps->nama_barang,
+                'kategori' => PerencanaanStok::standardizeKategori($ps->kategori ?: $barang?->kategori, 'Lainnya'),
+                'stok_tersedia' => $barang ? (int) $barang->jumlah : (int) $ps->stok_akhir,
+                'tanggal_expired' => $expDate,
+                'expired_label' => $expDate ? Carbon::parse($expDate)->format('n/Y') : ($ps->expired_1 ?: '-'),
+                'satuan' => $barang?->satuan ?: 'Pcs',
+                'status_racikan' => $barang?->status_racikan ?: 'Non Racikan',
+            ];
+        }
+
+        // Sertakan juga master barang siap kirim yang belum ada di PerencanaanStok
+        foreach ($allBarangs as $barang) {
+            if (! in_array($barang->status_racikan ?: 'Non Racikan', ['Non Racikan', 'Sudah Diracik'], true)) {
+                continue;
+            }
+            $stdName = PerencanaanStok::standardizeProductName($barang->nama_barang);
+            $stdKey = strtolower($stdName);
+            if (isset($seen[$stdKey])) {
+                continue;
+            }
+            $seen[$stdKey] = true;
+
+            $expDate = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
+            $produk[] = [
+                'key' => 'brg_' . $barang->id,
+                'perencanaan_stok_id' => null,
+                'barang_id' => $barang->id,
+                'no' => (string) $barang->no,
+                'nama_barang' => $stdName,
+                'kategori' => PerencanaanStok::standardizeKategori($barang->kategori, 'Lainnya'),
+                'stok_tersedia' => (int) $barang->jumlah,
+                'tanggal_expired' => $expDate,
+                'expired_label' => $expDate ? Carbon::parse($expDate)->format('n/Y') : '-',
+                'satuan' => $barang->satuan ?: 'Pcs',
+                'status_racikan' => $barang->status_racikan ?: 'Non Racikan',
+            ];
+        }
+
+        // Urutkan katalog sesuai urutan kategori Stok Gudang Pusat
+        usort($produk, function ($a, $b) {
+            $ra = static::getKategoriRank($a['kategori']);
+            $rb = static::getKategoriRank($b['kategori']);
+            if ($ra !== $rb) {
+                return $ra <=> $rb;
+            }
+
+            return strcasecmp($a['nama_barang'], $b['nama_barang']);
+        });
+
+        // Ekstrak daftar kategori unik yang sudah terurut baku
+        $kategoris = [];
+        foreach ($produk as $p) {
+            if (! in_array($p['kategori'], $kategoris, true)) {
+                $kategoris[] = $p['kategori'];
+            }
+        }
+
+        return [
+            'kategoris' => $kategoris,
+            'produk' => $produk,
+        ];
+    }
+
+    /**
+     * Kelompokkan item barang keluar berdasarkan kategori terurut baku Stok Gudang Pusat
+     * (untuk Cetak PDF Surat Jalan Format 1: tampil judul kategori & di bawahnya barangnya, kategori kosong dilewati)
+     */
+    public function getItemsGroupedByKategoriAttribute(): Collection
+    {
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : $this->items()->with('barang')->get();
+
+        $resolved = $items->map(function (BarangKeluarItem $it) {
+            $kat = $it->kategori;
+            if (! $kat && $it->barang_id) {
+                $kat = $it->barang?->kategori;
+            }
+            if (! $kat) {
+                $std = PerencanaanStok::standardizeProductName($it->nama_barang);
+                $kat = PerencanaanStok::where('nama_barang', $std)
+                    ->orWhere('nama_barang', $it->nama_barang)
+                    ->value('kategori');
+            }
+            $it->resolved_kategori = PerencanaanStok::standardizeKategori($kat, 'Lainnya');
+
+            return $it;
+        });
+
+        return $resolved
+            ->groupBy('resolved_kategori')
+            ->sortBy(fn ($group, $kategori) => sprintf('%04d_%s', static::getKategoriRank($kategori), strtolower((string) $kategori)))
+            ->map(fn ($group) => $group->sortBy('nama_barang', SORT_NATURAL | SORT_FLAG_CASE)->values());
     }
 }

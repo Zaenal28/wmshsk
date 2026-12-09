@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Concerns\InteractsWithBarangKeluarKatalog;
 use App\Models\Barang;
 use App\Models\BarangKeluar as BarangKeluarModel;
 use App\Models\BarangKeluarItem;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class TambahBarangKeluar extends Page
 {
+    use InteractsWithBarangKeluarKatalog;
     protected static ?string $navigationIcon = 'heroicon-o-plus-circle';
     protected static ?string $title = 'Tambah Barang Keluar';
     protected static ?string $slug = 'barang-keluar/tambah';
@@ -122,6 +124,7 @@ class TambahBarangKeluar extends Page
     protected function isiDataBarang(Barang $barang): void
     {
         $this->selected_barang_id = $barang->id;
+        $this->input_kategori = (string) ($barang->kategori ?: 'Lainnya');
         $this->input_no_barang = (string) $barang->no;
         $this->input_nama_barang = (string) $barang->nama_barang;
         $this->input_expired = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
@@ -147,6 +150,7 @@ class TambahBarangKeluar extends Page
         if (isset($this->items[$index])) {
             $this->editingIndex = $index;
             $this->selected_barang_id = $this->items[$index]['barang_id'] ?? null;
+            $this->input_kategori = (string) ($this->items[$index]['kategori'] ?? '');
             $this->input_no_barang = (string) ($this->items[$index]['no_barang'] ?? '');
             $this->input_nama_barang = (string) ($this->items[$index]['nama_barang'] ?? '');
             $this->input_expired = (string) ($this->items[$index]['tanggal_expired'] ?? '');
@@ -191,10 +195,21 @@ class TambahBarangKeluar extends Page
             }
         }
 
+        $kategori = trim($this->input_kategori);
+        if ($kategori === '' && $this->selected_barang_id) {
+            $barangKat = Barang::find($this->selected_barang_id);
+            $kategori = (string) ($barangKat?->kategori ?: '');
+        }
+        if ($kategori === '') {
+            $matched = collect($this->produkKatalog)->first(fn ($p) => strcasecmp($p['nama_barang'], trim($this->input_nama_barang)) === 0);
+            $kategori = $matched['kategori'] ?? 'Lainnya';
+        }
+
         $payload = [
             'barang_id' => $this->selected_barang_id,
             'no_barang' => $this->input_no_barang ?: '-',
             'nama_barang' => $this->input_nama_barang,
+            'kategori' => $kategori,
             'tanggal_expired' => $this->input_expired ?: null,
             'jumlah' => $qty,
         ];
@@ -202,12 +217,15 @@ class TambahBarangKeluar extends Page
         if ($this->editingIndex >= 0 && isset($this->items[$this->editingIndex])) {
             $this->items[$this->editingIndex] = array_merge($this->items[$this->editingIndex], $payload);
             Notification::make()
-                ->title('Item barang berhasil diperbarui di daftar.')
+                ->title('Item barang berhasil diperbarui & diurutkan sesuai kategori.')
                 ->success()
                 ->send();
         } else {
             $this->items[] = $payload;
         }
+
+        // Otomatis urutkan seluruh daftar sesuai urutan kategori Stok Gudang Pusat
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
 
         $this->resetItemInput();
     }
@@ -249,6 +267,9 @@ class TambahBarangKeluar extends Page
             return;
         }
 
+        // Pastikan urutan item tersimpan persis mengikuti urutan kategori Stok Gudang Pusat
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
+
         DB::transaction(function () {
             $totalQty = collect($this->items)->sum('jumlah');
 
@@ -267,6 +288,7 @@ class TambahBarangKeluar extends Page
                     'barang_id' => $row['barang_id'] ?? null,
                     'no_barang' => $row['no_barang'],
                     'nama_barang' => $row['nama_barang'],
+                    'kategori' => $row['kategori'] ?? 'Lainnya',
                     'tanggal_expired' => $row['tanggal_expired'] ?: null,
                     'jumlah' => (int) $row['jumlah'],
                 ]);

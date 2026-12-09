@@ -131,6 +131,23 @@ class PerencanaanStok extends Model
         return $nameMap[$name] ?? $name;
     }
 
+    /**
+     * Standarisasi nama kategori produk agar konsisten (mis. LGNC -> Cream Malam)
+     */
+    public static function standardizeKategori(?string $kategori, string $default = 'Lainnya'): string
+    {
+        $trimmed = trim((string) $kategori);
+        if ($trimmed === '') {
+            return $default;
+        }
+
+        if (strcasecmp($trimmed, 'LGNC') === 0) {
+            return 'Cream Malam';
+        }
+
+        return $trimmed;
+    }
+
     public function barang(): BelongsTo
     {
         return $this->belongsTo(Barang::class, 'barang_id');

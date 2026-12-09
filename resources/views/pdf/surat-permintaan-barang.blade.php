@@ -88,6 +88,14 @@
             font-size: 12px;
             vertical-align: middle;
         }
+        .category-row td {
+            background-color: #f1f5f9;
+            font-weight: bold;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            padding: 5px 8px;
+        }
         .text-center {
             text-align: center;
         }
@@ -171,14 +179,24 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($data->items as $index => $item)
-                <tr>
-                    <td class="text-center">{{ $index + 1 }}</td>
-                    <td>{{ strtoupper($item->nama_barang) }}</td>
-                    <td class="text-center font-bold">{{ number_format($item->jumlah, 0, ',', '.') }}</td>
-                    <td class="text-center">{{ $item->satuan ?: 'pcs' }}</td>
-                    <td>{{ $item->catatan ?? '-' }}</td>
+            @php
+                $groupedItems = $data->items_grouped_by_kategori;
+                $noUrut = 0;
+            @endphp
+            @forelse ($groupedItems as $kategori => $itemsGroup)
+                <tr class="category-row">
+                    <td colspan="5">{{ strtoupper($kategori) }}</td>
                 </tr>
+                @foreach ($itemsGroup as $item)
+                    @php $noUrut++; @endphp
+                    <tr>
+                        <td class="text-center">{{ $noUrut }}</td>
+                        <td>{{ strtoupper($item->nama_barang) }}</td>
+                        <td class="text-center font-bold">{{ number_format($item->jumlah, 0, ',', '.') }}</td>
+                        <td class="text-center">{{ $item->satuan ?: 'pcs' }}</td>
+                        <td>{{ $item->catatan ?? '-' }}</td>
+                    </tr>
+                @endforeach
             @empty
                 <tr>
                     <td colspan="5" class="text-center">Tidak ada daftar barang permintaan</td>

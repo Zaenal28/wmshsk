@@ -14,6 +14,7 @@ class PermintaanBarangItem extends Model
         'permintaan_barang_id',
         'barang_id',
         'nama_barang',
+        'kategori',
         'jumlah',
         'satuan',
         'catatan',

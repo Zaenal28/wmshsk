@@ -79,7 +79,6 @@ class StockOpname extends Model
             'kebutuhan treatment',
             'bahan racik',
             'bahan racik d10/ penggnti lgnc',
-            'lgnc',
             'smo',
             'deepore',
             'injeksi + dokter',

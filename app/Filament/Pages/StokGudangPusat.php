@@ -124,8 +124,8 @@ class StokGudangPusat extends Page
 
         $items = $query->orderBy('id', 'asc')->get();
 
-        // Kelompokkan per kategori untuk tampilan rapi seperti Excel
-        return $items->groupBy(fn ($item) => $item->kategori ?: 'Lain-lain');
+        // Kelompokkan per kategori untuk tampilan rapi seperti Excel (standarkan LGNC -> Cream Malam)
+        return $items->groupBy(fn ($item) => PerencanaanStok::standardizeKategori($item->kategori, 'Lain-lain'));
     }
 
     public function sinkronkanDariWms(bool $silent = false): void
@@ -304,7 +304,10 @@ class StokGudangPusat extends Page
                 $statusPesan = ((int) $stokAkhir < (int) $rata1) ? 'Pesan' : 'Tidak';
             }
 
-            $kategori = $existing?->kategori ?? ($prevStok?->kategori ?? ($barang?->kategori ?: 'Lain-lain'));
+            $kategori = PerencanaanStok::standardizeKategori(
+                $existing?->kategori ?? ($prevStok?->kategori ?? ($barang?->kategori ?: 'Lain-lain')),
+                'Lain-lain'
+            );
             $noUrut = $existing?->no_urut ?? ($prevStok?->no_urut ?? ($barang ? (string) $barang->no : null));
             $expired1 = $existing?->expired_1 ?? ($prevStok?->expired_1 ?? ($barang?->tanggal_expired ? Carbon::parse($barang->tanggal_expired)->format('n/Y') : null));
             $expired2 = ($latestBatchExp && $latestBatchExp !== $expired1)
@@ -433,7 +436,7 @@ class StokGudangPusat extends Page
 
         // Deteksi baris header kategori (misal sel 0 kosong, sel 1 berisi nama kategori)
         if (empty($row[0]) && !empty($row[1]) && empty($row[2])) {
-            $currentKategori = $row[1];
+            $currentKategori = PerencanaanStok::standardizeKategori($row[1], 'Lain-lain');
             return false;
         }
 
@@ -478,7 +481,7 @@ class StokGudangPusat extends Page
             [
                 'barang_id' => $barang?->id,
                 'no_urut' => $noUrut,
-                'kategori' => $barang?->kategori ?: $currentKategori,
+                'kategori' => PerencanaanStok::standardizeKategori($barang?->kategori ?: $currentKategori, 'Lain-lain'),
                 'rata_3_bulan' => $rata3,
                 'rata_2_bulan' => $rata2,
                 'rata_1_bulan' => $rata1,
@@ -562,8 +565,9 @@ class StokGudangPusat extends Page
                 $statusPesan = ((int) $record->stok_akhir < (int) $record->rata_1_bulan) ? 'Pesan' : 'Tidak';
             }
 
+            $normalizedKat = PerencanaanStok::standardizeKategori($this->editKategori, 'Lain-lain');
             $record->update([
-                'kategori' => $this->editKategori ?: 'Lain-lain',
+                'kategori' => $normalizedKat,
                 'tanggal_pesan' => $this->editTanggalPesan ?: null,
                 'stok_pabrik' => $this->editStokPabrik !== null ? (int) $this->editStokPabrik : null,
                 'status_pesan' => $statusPesan,
@@ -576,7 +580,7 @@ class StokGudangPusat extends Page
             // Jika ada master Barang terkait, sinkronkan juga kategorinya
             if ($record->barang_id) {
                 Barang::where('id', $record->barang_id)->update([
-                    'kategori' => $this->editKategori ?: 'Lain-lain',
+                    'kategori' => $normalizedKat,
                 ]);
             }
 

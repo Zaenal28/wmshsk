@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Route;
 
 // PDF Print Routes (Dapat diakses langsung oleh Vue SPA dengan window.open)
 Route::get('/print/barang-keluar/{record}', function (int|string $record) {
-    $data = BarangKeluar::with('items')->findOrFail($record);
+    $data = BarangKeluar::with('items.barang')->findOrFail($record);
 
     $safeFilename = 'Surat-Jalan-' . str_replace(['/', '\\', ' '], '-', $data->no_surat) . '.pdf';
 
@@ -28,7 +28,7 @@ Route::get('/print/barang-keluar/{record}', function (int|string $record) {
 })->name('print.barang-keluar');
 
 Route::get('/print/permintaan-barang/{record}', function (int|string $record) {
-    $data = PermintaanBarang::with('items')->findOrFail($record);
+    $data = PermintaanBarang::with('items.barang')->findOrFail($record);
 
     $safeFilename = 'Surat-Permintaan-' . str_replace(['/', '\\', ' '], '-', $data->no_surat) . '.pdf';
 
@@ -54,7 +54,7 @@ Route::get('/print/invoice/{record}', function (int|string $record) {
 // Rute PDF & Excel bawaan Filament Admin (tetap berjalan normal)
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/admin/barang-keluar/{record}/pdf', function (int|string $record) {
-        $data = BarangKeluar::with('items')->findOrFail($record);
+        $data = BarangKeluar::with('items.barang')->findOrFail($record);
         $safeFilename = 'Surat-Jalan-' . str_replace(['/', '\\', ' '], '-', $data->no_surat) . '.pdf';
         $pdf = Pdf::loadView('pdf.surat-jalan-barang-keluar', ['data' => $data])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);
@@ -79,7 +79,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     })->name('kelola-invoice.excel');
 
     Route::get('/admin/kelola-permintaan/{record}/pdf', function (int|string $record) {
-        $data = PermintaanBarang::with('items')->findOrFail($record);
+        $data = PermintaanBarang::with('items.barang')->findOrFail($record);
         $safeFilename = 'Surat-Permintaan-' . str_replace(['/', '\\', ' '], '-', $data->no_surat) . '.pdf';
         $pdf = Pdf::loadView('pdf.surat-permintaan-barang', ['data' => $data])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);

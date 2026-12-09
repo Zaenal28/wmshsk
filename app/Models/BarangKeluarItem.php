@@ -17,6 +17,7 @@ class BarangKeluarItem extends Model
         'barang_id',
         'no_barang',
         'nama_barang',
+        'kategori',
         'tanggal_expired',
         'jumlah',
         'keterangan',

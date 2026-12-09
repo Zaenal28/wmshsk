@@ -2,7 +2,9 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Concerns\InteractsWithPermintaanKatalog;
 use App\Models\Barang;
+use App\Models\BarangKeluar as BarangKeluarModel;
 use App\Models\PermintaanBarang as PermintaanBarangModel;
 use App\Models\PermintaanBarangItem;
 use Filament\Notifications\Notification;
@@ -11,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class EditPermintaan extends Page
 {
+    use InteractsWithPermintaanKatalog;
     protected static ?string $navigationIcon = 'heroicon-o-pencil-square';
     protected static ?string $title = 'Edit Permintaan Barang';
     protected static ?string $slug = 'kelola-permintaan/{record}/edit';
@@ -43,22 +46,25 @@ class EditPermintaan extends Page
     public function mount(int|string $record): void
     {
         $this->recordId = (int) $record;
-        $permintaan = PermintaanBarangModel::with('items')->findOrFail($this->recordId);
+        $permintaan = PermintaanBarangModel::with('items.barang')->findOrFail($this->recordId);
 
         $this->tanggal_permintaan = $permintaan->tanggal_permintaan ? $permintaan->tanggal_permintaan->format('Y-m-d') : '';
         $this->no_surat = (string) $permintaan->no_surat;
         $this->cabang = (string) $permintaan->cabang;
         $this->pic = (string) $permintaan->pic;
 
-        $this->items = $permintaan->items->map(function ($it) {
-            return [
-                'id' => $it->id,
-                'barang_id' => $it->barang_id,
-                'nama_barang' => $it->nama_barang,
-                'jumlah' => $it->jumlah,
-                'keterangan' => $it->catatan ?? '',
-            ];
-        })->toArray();
+        $this->items = BarangKeluarModel::sortItemsByKategori(
+            $permintaan->items->map(function ($it) {
+                return [
+                    'id' => $it->id,
+                    'barang_id' => $it->barang_id,
+                    'nama_barang' => $it->nama_barang,
+                    'kategori' => \App\Models\PerencanaanStok::standardizeKategori($it->kategori ?: $it->barang?->kategori, 'Lainnya'),
+                    'jumlah' => $it->jumlah,
+                    'keterangan' => $it->catatan ?? '',
+                ];
+            })->toArray()
+        );
     }
 
     public function getDaftarBarangProperty()
@@ -110,6 +116,7 @@ class EditPermintaan extends Page
         $barang = Barang::find($barangId);
         if ($barang) {
             $this->selected_barang_id = $barang->id;
+            $this->input_kategori = (string) ($barang->kategori ?: 'Lainnya');
             $this->input_nama_barang = (string) $barang->nama_barang;
             if ($this->input_jumlah === '' || (int) $this->input_jumlah <= 0) {
                 $this->input_jumlah = 1;
@@ -132,6 +139,7 @@ class EditPermintaan extends Page
         if (isset($this->items[$index])) {
             $this->editingIndex = $index;
             $this->selected_barang_id = $this->items[$index]['barang_id'] ?? null;
+            $this->input_kategori = (string) ($this->items[$index]['kategori'] ?? '');
             $this->input_nama_barang = $this->items[$index]['nama_barang'] ?? '';
             $this->input_jumlah = $this->items[$index]['jumlah'] ?? '';
             $this->input_keterangan = $this->items[$index]['keterangan'] ?? '';
@@ -158,9 +166,20 @@ class EditPermintaan extends Page
             return;
         }
 
+        $kategori = trim($this->input_kategori);
+        if ($kategori === '' && $this->selected_barang_id) {
+            $barangKat = Barang::find($this->selected_barang_id);
+            $kategori = (string) ($barangKat?->kategori ?: '');
+        }
+        if ($kategori === '') {
+            $matched = collect($this->produkKatalog)->first(fn ($p) => strcasecmp($p['nama_barang'], $namaBarang) === 0);
+            $kategori = $matched['kategori'] ?? 'Lainnya';
+        }
+
         $payload = [
             'barang_id' => $this->selected_barang_id,
             'nama_barang' => $namaBarang,
+            'kategori' => $kategori,
             'jumlah' => $qty,
             'keterangan' => trim($this->input_keterangan),
         ];
@@ -168,12 +187,14 @@ class EditPermintaan extends Page
         if ($this->editingIndex >= 0 && isset($this->items[$this->editingIndex])) {
             $this->items[$this->editingIndex] = array_merge($this->items[$this->editingIndex], $payload);
             Notification::make()
-                ->title('Item barang berhasil diperbarui di tabel.')
+                ->title('Item barang berhasil diperbarui & diurutkan sesuai kategori.')
                 ->success()
                 ->send();
         } else {
             $this->items[] = $payload;
         }
+
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
 
         $this->resetItemInput();
     }
@@ -214,6 +235,8 @@ class EditPermintaan extends Page
             return;
         }
 
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
+
         DB::transaction(function () {
             $permintaan = PermintaanBarangModel::findOrFail($this->recordId);
             $totalJumlah = collect($this->items)->sum('jumlah');
@@ -234,6 +257,7 @@ class EditPermintaan extends Page
                     'permintaan_barang_id' => $permintaan->id,
                     'barang_id' => $item['barang_id'] ?? null,
                     'nama_barang' => $item['nama_barang'],
+                    'kategori' => $item['kategori'] ?? 'Lainnya',
                     'jumlah' => (int) $item['jumlah'],
                     'satuan' => 'pcs',
                     'catatan' => $item['keterangan'] ?? null,

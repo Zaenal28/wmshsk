@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Pages\Concerns\InteractsWithBarangKeluarKatalog;
 use App\Models\Barang;
 use App\Models\BarangKeluar as BarangKeluarModel;
 use App\Models\BarangKeluarItem;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class EditBarangKeluar extends Page
 {
+    use InteractsWithBarangKeluarKatalog;
     protected static ?string $navigationIcon = 'heroicon-o-pencil-square';
     protected static ?string $title = 'Edit Barang Keluar';
     protected static ?string $slug = 'barang-keluar/{record}/edit';
@@ -41,7 +43,7 @@ class EditBarangKeluar extends Page
 
     public function mount(int|string $record): void
     {
-        $this->recordModel = BarangKeluarModel::with('items')->findOrFail($record);
+        $this->recordModel = BarangKeluarModel::with('items.barang')->findOrFail($record);
 
         $this->tanggal_keluar = $this->recordModel->tanggal_keluar?->format('Y-m-d') ?? now()->format('Y-m-d');
         $this->no_surat = $this->recordModel->no_surat;
@@ -49,13 +51,16 @@ class EditBarangKeluar extends Page
         $this->tujuan = $this->recordModel->tujuan;
         $this->nama_penerima = (string) $this->recordModel->nama_penerima;
 
-        $this->items = $this->recordModel->items->map(fn (BarangKeluarItem $item) => [
-            'barang_id' => $item->barang_id,
-            'no_barang' => $item->no_barang,
-            'nama_barang' => $item->nama_barang,
-            'tanggal_expired' => $item->tanggal_expired?->format('Y-m-d'),
-            'jumlah' => $item->jumlah,
-        ])->toArray();
+        $this->items = BarangKeluarModel::sortItemsByKategori(
+            $this->recordModel->items->map(fn (BarangKeluarItem $item) => [
+                'barang_id' => $item->barang_id,
+                'no_barang' => $item->no_barang,
+                'nama_barang' => $item->nama_barang,
+                'kategori' => \App\Models\PerencanaanStok::standardizeKategori($item->kategori ?: $item->barang?->kategori, 'Lainnya'),
+                'tanggal_expired' => $item->tanggal_expired?->format('Y-m-d'),
+                'jumlah' => $item->jumlah,
+            ])->toArray()
+        );
     }
 
     public function getDaftarBarangProperty()
@@ -126,6 +131,7 @@ class EditBarangKeluar extends Page
     protected function isiDataBarang(Barang $barang): void
     {
         $this->selected_barang_id = $barang->id;
+        $this->input_kategori = (string) ($barang->kategori ?: 'Lainnya');
         $this->input_no_barang = (string) $barang->no;
         $this->input_nama_barang = (string) $barang->nama_barang;
         $this->input_expired = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
@@ -151,6 +157,7 @@ class EditBarangKeluar extends Page
         if (isset($this->items[$index])) {
             $this->editingIndex = $index;
             $this->selected_barang_id = $this->items[$index]['barang_id'] ?? null;
+            $this->input_kategori = (string) ($this->items[$index]['kategori'] ?? '');
             $this->input_no_barang = (string) ($this->items[$index]['no_barang'] ?? '');
             $this->input_nama_barang = (string) ($this->items[$index]['nama_barang'] ?? '');
             $this->input_expired = (string) ($this->items[$index]['tanggal_expired'] ?? '');
@@ -184,10 +191,21 @@ class EditBarangKeluar extends Page
             return;
         }
 
+        $kategori = trim($this->input_kategori);
+        if ($kategori === '' && $this->selected_barang_id) {
+            $barangKat = Barang::find($this->selected_barang_id);
+            $kategori = (string) ($barangKat?->kategori ?: '');
+        }
+        if ($kategori === '') {
+            $matched = collect($this->produkKatalog)->first(fn ($p) => strcasecmp($p['nama_barang'], trim($this->input_nama_barang)) === 0);
+            $kategori = $matched['kategori'] ?? 'Lainnya';
+        }
+
         $payload = [
             'barang_id' => $this->selected_barang_id,
             'no_barang' => $this->input_no_barang ?: '-',
             'nama_barang' => $this->input_nama_barang,
+            'kategori' => $kategori,
             'tanggal_expired' => $this->input_expired ?: null,
             'jumlah' => $qty,
         ];
@@ -195,12 +213,14 @@ class EditBarangKeluar extends Page
         if ($this->editingIndex >= 0 && isset($this->items[$this->editingIndex])) {
             $this->items[$this->editingIndex] = array_merge($this->items[$this->editingIndex], $payload);
             Notification::make()
-                ->title('Item barang berhasil diperbarui di daftar.')
+                ->title('Item barang berhasil diperbarui & diurutkan sesuai kategori.')
                 ->success()
                 ->send();
         } else {
             $this->items[] = $payload;
         }
+
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
 
         $this->resetItemInput();
     }
@@ -242,6 +262,8 @@ class EditBarangKeluar extends Page
             'nama_barang' => $i->nama_barang,
         ])->toArray();
 
+        $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
+
         DB::transaction(function () {
             // Kembalikan stok lama terlebih dahulu
             foreach ($this->recordModel->items as $oldItem) {
@@ -269,6 +291,7 @@ class EditBarangKeluar extends Page
                     'barang_id' => $row['barang_id'] ?? null,
                     'no_barang' => $row['no_barang'],
                     'nama_barang' => $row['nama_barang'],
+                    'kategori' => $row['kategori'] ?? 'Lainnya',
                     'tanggal_expired' => $row['tanggal_expired'] ?: null,
                     'jumlah' => (int) $row['jumlah'],
                 ]);
