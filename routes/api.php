@@ -41,6 +41,7 @@ Route::middleware('auth:api')->group(function () {
 
     // Kelola Permintaan Barang
     Route::get('permintaan-barangs/next-no-surat', [PermintaanBarangController::class, 'nextNoSurat']);
+    Route::get('permintaan-barangs/katalog', [PermintaanBarangController::class, 'katalog']);
     Route::apiResource('permintaan-barangs', PermintaanBarangController::class);
 
     // Khusus Akun Marketplace (Packing, Bukti Foto Resi & Barang, Scan Barcode Resi)

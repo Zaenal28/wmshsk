@@ -520,7 +520,7 @@
                                         <td>
                                             @if ($rb['stok_awal'] !== null)
                                                 <div>{{ number_format($rb['stok_awal'], 0, ',', '.') }} {{ $rb['satuan_gudang'] }}</div>
-                                                @if ($rb['isi_per_kemasan'] && $rb['sisa_eceran_awal'] > 0)
+                                                @if (! empty($rb['is_eceran']) && $rb['isi_per_kemasan'] && $rb['sisa_eceran_awal'] > 0)
                                                     <div class="text-[11px] text-indigo-600 font-semibold">
                                                         Sisa terbuka: {{ $rb['sisa_eceran_awal'] }}/{{ $rb['isi_per_kemasan'] }} {{ $rb['satuan_eceran'] }}
                                                     </div>
@@ -640,7 +640,7 @@
                                             @foreach ($at->bahans as $bh)
                                                 <span class="rck-badge bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-zinc-700">
                                                     {{ $bh->nama_bahan }}: <strong>{{ $bh->jumlah_per_minimal }} {{ $bh->satuan }}</strong>
-                                                    @if ($bh->bahanBarang && $bh->bahanBarang->info_sisa_eceran)
+                                                    @if ($bh->bahanBarang && $bh->bahanBarang->isSatuanEceran($bh->satuan) && $bh->bahanBarang->info_sisa_eceran)
                                                         <span class="text-indigo-600 font-semibold">({{ $bh->bahanBarang->info_sisa_eceran }})</span>
                                                     @endif
                                                 </span>

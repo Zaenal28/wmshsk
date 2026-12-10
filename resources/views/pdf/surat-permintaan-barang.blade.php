@@ -184,9 +184,6 @@
                 $noUrut = 0;
             @endphp
             @forelse ($groupedItems as $kategori => $itemsGroup)
-                <tr class="category-row">
-                    <td colspan="5">{{ strtoupper($kategori) }}</td>
-                </tr>
                 @foreach ($itemsGroup as $item)
                     @php $noUrut++; @endphp
                     <tr>

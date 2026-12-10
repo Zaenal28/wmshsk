@@ -223,6 +223,8 @@ class KelolaRacikan extends Page
                 }
             }
 
+            $isEceranLine = $masterBahan ? $masterBahan->isSatuanEceran((string) $b->satuan) : false;
+
             $bahansPreview[] = [
                 'bahan_barang_id' => $b->bahan_barang_id,
                 'no_bahan' => $masterBahan?->no,
@@ -233,9 +235,10 @@ class KelolaRacikan extends Page
                 'catatan_aturan' => $b->catatan,
                 'stok_gudang' => $masterBahan ? (int) $masterBahan->jumlah : null,
                 'satuan_gudang' => $masterBahan?->satuan ?: $b->satuan,
-                'info_sisa_eceran' => $masterBahan?->info_sisa_eceran,
-                'isi_per_kemasan' => $masterBahan?->isi_per_kemasan,
-                'satuan_eceran' => $masterBahan?->satuan_eceran,
+                'is_eceran' => $isEceranLine,
+                'info_sisa_eceran' => $isEceranLine ? $masterBahan?->info_sisa_eceran : null,
+                'isi_per_kemasan' => $isEceranLine ? $masterBahan?->isi_per_kemasan : null,
+                'satuan_eceran' => $isEceranLine ? $masterBahan?->satuan_eceran : null,
                 'simulasi' => $simulasi,
             ];
         }
@@ -386,16 +389,18 @@ class KelolaRacikan extends Page
                 if (! isset($grouped[$groupKey])) {
                     /** @var Barang|null $bModel */
                     $bModel = $bId ? $stateMap->get($bId) : null;
+                    $isEceranLine = $bModel ? $bModel->isSatuanEceran($satuan) : false;
                     $grouped[$groupKey] = [
                         'bahan_barang_id' => $bId,
                         'nama_bahan' => $bh['nama_bahan'],
                         'satuan' => $satuan,
+                        'is_eceran' => $isEceranLine,
                         'total_pakai' => 0,
                         'stok_awal' => $bModel ? (int) $bModel->jumlah : null,
                         'satuan_gudang' => $bModel?->satuan ?: $satuan,
-                        'sisa_eceran_awal' => $bModel ? (int) $bModel->sisa_eceran : 0,
-                        'isi_per_kemasan' => $bModel?->isi_per_kemasan,
-                        'satuan_eceran' => $bModel?->satuan_eceran,
+                        'sisa_eceran_awal' => ($isEceranLine && $bModel) ? (int) $bModel->sisa_eceran : 0,
+                        'isi_per_kemasan' => $isEceranLine ? $bModel?->isi_per_kemasan : null,
+                        'satuan_eceran' => $isEceranLine ? $bModel?->satuan_eceran : null,
                         'stok_utuh_dikurangi' => 0,
                         'sisa_eceran_akhir' => null,
                         'catatan_list' => [],
