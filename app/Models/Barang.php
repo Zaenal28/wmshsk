@@ -17,6 +17,7 @@ class Barang extends Model
     protected $fillable = [
         'no',
         'supplier',
+        'no_kontak_distributor',
         'nama_barang',
         'status_racikan',
         'jumlah',

@@ -69,8 +69,13 @@
                 </div>
 
                 <div class="p-4 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200/70 dark:border-gray-700">
-                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Supplier</div>
+                    <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Distributor</div>
                     <div class="mt-1 text-base font-semibold text-gray-900 dark:text-white">{{ $barang->supplier ?: '-' }}</div>
+                    @if ($barang->no_kontak_distributor)
+                        <div class="mt-1 text-xs font-mono text-gray-600 dark:text-gray-300">
+                            Kontak: {{ $barang->no_kontak_distributor }}
+                        </div>
+                    @endif
                 </div>
 
                 <div class="p-4 rounded-lg bg-slate-50 dark:bg-gray-800/60 border border-slate-200/70 dark:border-gray-700">

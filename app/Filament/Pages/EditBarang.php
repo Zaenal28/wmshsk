@@ -6,6 +6,7 @@ use App\Models\Barang;
 use App\Models\BarangMasuk;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Grid;
+use Filament\Forms\Components\Group;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -51,6 +52,7 @@ class EditBarang extends Page implements HasForms
         $this->form->fill([
             'no' => $this->barang->no,
             'supplier' => $this->barang->supplier,
+            'no_kontak_distributor' => $this->barang->no_kontak_distributor,
             'nama_barang' => $this->barang->nama_barang,
             'status_racikan' => $this->barang->status_racikan ?: 'Non Racikan',
             'jumlah' => $this->barang->jumlah,
@@ -71,20 +73,31 @@ class EditBarang extends Page implements HasForms
                     ->description('Perbarui informasi detail barang di Gudang Pusat.')
                     ->schema([
                         Grid::make(2)->schema([
-                            TextInput::make('no')
-                                ->label('No')
-                                ->required()
-                                ->maxLength(50),
+                            Group::make([
+                                TextInput::make('no')
+                                    ->label('No')
+                                    ->required()
+                                    ->maxLength(50),
 
-                            TextInput::make('supplier')
-                                ->label('Supplier')
-                                ->required()
-                                ->maxLength(150),
+                                TextInput::make('nama_barang')
+                                    ->label('Nama Barang')
+                                    ->required()
+                                    ->maxLength(200),
+                            ]),
 
-                            TextInput::make('nama_barang')
-                                ->label('Nama Barang')
-                                ->required()
-                                ->maxLength(200),
+                            Group::make([
+                                TextInput::make('supplier')
+                                    ->label('DISTRIBUTOR')
+                                    ->placeholder('Contoh: PT. Kimia Farma / Distributor Utama')
+                                    ->required()
+                                    ->maxLength(150),
+
+                                TextInput::make('no_kontak_distributor')
+                                    ->label('No Kontak Distributor')
+                                    ->placeholder('Contoh: 0812-3456-7890')
+                                    ->tel()
+                                    ->maxLength(50),
+                            ]),
 
                             Select::make('status_racikan')
                                 ->label('Status / Tipe Racikan')

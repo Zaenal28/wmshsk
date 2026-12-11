@@ -52,14 +52,14 @@
             <table id="table-kelola-barang" class="display w-full text-left align-middle">
                 <thead>
                     <tr>
-                        <th class="w-16">No</th>
+                        <th style="width: 56px;">No</th>
                         <th>Nama Barang</th>
-                        <th class="text-right">Jumlah</th>
-                        <th>Tanggal Masuk</th>
-                        <th>Expired</th>
-                        <th>Masa Berlaku</th>
-                        <th class="text-center">Status Expired</th>
-                        <th class="text-center min-w-[230px]">Aksi</th>
+                        <th class="text-right" style="width: 96px;">Jumlah</th>
+                        <th class="text-center" style="width: 118px;">Tanggal Masuk</th>
+                        <th class="text-center" style="width: 110px;">Expired</th>
+                        <th style="width: 120px;">Masa Berlaku</th>
+                        <th class="text-center" style="width: 115px;">Status Expired</th>
+                        <th class="text-center" style="width: 265px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -91,14 +91,14 @@
                                     </div>
                                 @endif
                             </td>
-                            <td class="tabular-nums text-slate-600 dark:text-slate-300">
+                            <td class="text-center tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {{ $item->tanggal_masuk ? $item->tanggal_masuk->format('j/n/y') : '-' }}
                             </td>
-                            <td class="tabular-nums text-slate-600 dark:text-slate-300">
+                            <td class="text-center tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 <div>{{ $item->tanggal_expired ? $item->tanggal_expired->format('j/n/y') : '-' }}</div>
                                 @php $batchLain = $item->expired_batch_lain; @endphp
                                 @if (count($batchLain) > 0)
-                                    <div class="mt-0.5 flex flex-wrap gap-1">
+                                    <div class="mt-0.5 flex flex-wrap justify-center gap-1">
                                         @foreach ($batchLain as $expLain)
                                             <span class="inline-block px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
                                                 +Exp {{ $expLain }}
@@ -107,17 +107,17 @@
                                     </div>
                                 @endif
                             </td>
-                            <td class="text-slate-700 dark:text-slate-300 font-medium">
+                            <td class="text-slate-700 dark:text-slate-300 font-medium whitespace-nowrap">
                                 {{ $item->masa_berlaku }}
                             </td>
-                            <td class="text-center">
+                            <td class="text-center whitespace-nowrap">
                                 <span style="background-color: {{ $status['bg'] }}; color: {{ $status['text'] }}; border: 1px solid {{ $status['border'] }};"
-                                      class="inline-flex items-center justify-center min-w-[84px] px-3 py-1 rounded-full text-xs font-bold tracking-wide shadow-2xs">
+                                      class="inline-flex items-center justify-center min-w-[78px] px-2.5 py-1 rounded-full text-xs font-bold tracking-wide shadow-2xs">
                                     {{ $status['label'] }}
                                 </span>
                             </td>
-                            <td class="text-center">
-                                <div class="inline-flex items-center justify-center gap-1.5 flex-wrap">
+                            <td class="text-center whitespace-nowrap">
+                                <div class="inline-flex items-center justify-center gap-1.5">
                                     <button type="button"
                                             onclick="@this.call('bukaModalMasuk', {{ $item->id }})"
                                             title="Input Barang Masuk Baru (Tambah Stok & Expired Baru)"

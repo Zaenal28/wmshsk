@@ -22,6 +22,7 @@ class User extends Authenticatable implements FilamentUser, JWTSubject
         'name',
         'email',
         'password',
+        'password_encrypted',
         'role',
         'cabang',
         'pic',
@@ -35,6 +36,7 @@ class User extends Authenticatable implements FilamentUser, JWTSubject
      */
     protected $hidden = [
         'password',
+        'password_encrypted',
         'remember_token',
     ];
 
@@ -55,6 +57,22 @@ class User extends Authenticatable implements FilamentUser, JWTSubject
     public function canAccessPanel(Panel $panel): bool
     {
         return $this->role !== 'marketplace';
+    }
+
+    /**
+     * Dekripsi password tersimpan khusus untuk tampilan Detail Super Admin
+     */
+    public function getDecryptedPassword(): ?string
+    {
+        if (empty($this->password_encrypted)) {
+            return null;
+        }
+
+        try {
+            return \Illuminate\Support\Facades\Crypt::decryptString($this->password_encrypted);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**
