@@ -25,6 +25,8 @@ class PerencanaanStok extends Model
         'rata_2_bulan',
         'rata_1_bulan',
         'stok_awal',
+        'stok_belum_racik',
+        'stok_sudah_racik',
         'masuk_pabrik',
         'masuk_cabang',
         'keluar_ibu',
@@ -56,6 +58,8 @@ class PerencanaanStok extends Model
             'rata_2_bulan' => 'integer',
             'rata_1_bulan' => 'integer',
             'stok_awal' => 'integer',
+            'stok_belum_racik' => 'integer',
+            'stok_sudah_racik' => 'integer',
             'masuk_pabrik' => 'integer',
             'masuk_cabang' => 'integer',
             'keluar_ibu' => 'integer',
@@ -146,6 +150,19 @@ class PerencanaanStok extends Model
         }
 
         return $trimmed;
+    }
+
+    /**
+     * Kunci pengurutan abjad A-Z dengan mengabaikan awalan "HSK Secret "
+     * Contoh: "HSK Secret AA Sunscreen" -> "aa sunscreen", "SB Skin MTX" -> "sb skin mtx", "HSK Secret SS Sunscreen" -> "ss sunscreen"
+     */
+    public static function getSortKeyNama(?string $nama): string
+    {
+        $clean = trim((string) $nama);
+        $withoutPrefix = preg_replace('/^hsk\s+secret\s+/i', '', $clean);
+        $base = trim((string) $withoutPrefix);
+
+        return strtolower($base !== '' ? $base : $clean);
     }
 
     public function barang(): BelongsTo

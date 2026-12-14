@@ -234,6 +234,13 @@
                                                 <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200"
                                                           x-text="item.kategori"></span>
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                                                          :class="{
+                                                              'bg-emerald-50 text-emerald-700 border-emerald-200': item.status_racikan === 'Sudah Diracik',
+                                                              'bg-amber-50 text-amber-700 border-amber-200': item.status_racikan === 'Belum Diracik',
+                                                              'bg-slate-50 text-slate-600 border-slate-200': item.status_racikan !== 'Sudah Diracik' && item.status_racikan !== 'Belum Diracik'
+                                                          }"
+                                                          x-text="item.status_racikan"></span>
                                                     <span class="text-[10px] font-mono text-gray-400" x-text="'ED: ' + item.expired_label"></span>
                                                 </div>
                                             </div>
@@ -349,7 +356,15 @@
                                             {{ $rowNum }}
                                         </td>
                                         <td class="py-2.5 px-4 border-r border-gray-200 dark:border-gray-700 font-semibold text-gray-900 dark:text-white">
-                                            {{ $item['nama_barang'] }}
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span>{{ $item['nama_barang'] }}</span>
+                                                @php $stRow = $item['status_racikan'] ?? ''; @endphp
+                                                @if ($stRow === 'Sudah Diracik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Sudah Diracik</span>
+                                                @elseif ($stRow === 'Belum Diracik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Belum Diracik</span>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="py-2.5 px-4 border-r border-gray-200 dark:border-gray-700 font-mono text-xs">
                                             {{ $item['no_barang'] }}
@@ -427,16 +442,29 @@
             <div class="relative w-full max-w-4xl rounded-xl bg-white dark:bg-gray-900 shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden my-8">
                 {{-- Header Modal --}}
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
-                    <h3 class="text-base font-semibold text-gray-800 dark:text-white">List Barang</h3>
-                    <span class="text-xs text-gray-500 dark:text-gray-400">Daftar stok yang tersedia</span>
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-800 dark:text-white">List Barang (Kelola Barang Gudang Pusat)</h3>
+                        <span class="text-xs text-gray-500 dark:text-gray-400">Pilih barang Non Racikan, Belum Diracik, atau Sudah Diracik</span>
+                    </div>
+                    <button type="button" wire:click="tutupModalBarang" class="text-gray-400 hover:text-gray-600 text-base cursor-pointer">✕</button>
                 </div>
 
-                {{-- Input Filter Pencarian Cepat di dalam Modal --}}
-                <div class="px-6 pt-4 pb-2 flex items-center justify-between gap-4">
+                {{-- Input Filter Pencarian Cepat & Filter Status di dalam Modal --}}
+                <div class="px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3">
                     <input type="text"
                            wire:model.live.debounce.250ms="searchModal"
-                           placeholder="Cari No Barang / SKU atau Nama Barang..."
+                           placeholder="Cari No Barang / SKU, Nama Barang, atau Status..."
                            class="w-full max-w-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white focus:border-blue-600 outline-none" />
+
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                        @foreach (['' => 'Semua', 'Sudah Diracik' => 'Sudah Diracik', 'Belum Diracik' => 'Belum Diracik', 'Non Racikan' => 'Non Racikan'] as $stVal => $stLbl)
+                            <button type="button"
+                                    wire:click="$set('filterStatusModal', '{{ $stVal }}')"
+                                    class="px-3 py-1.5 rounded-lg font-bold border transition cursor-pointer {{ $filterStatusModal === $stVal ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-blue-50' }}">
+                                {{ $stLbl }}
+                            </button>
+                        @endforeach
+                    </div>
                 </div>
 
                 {{-- Tabel Pop-up Barang --}}
@@ -464,7 +492,14 @@
                                     </td>
                                     <td class="py-3 px-4 border-r border-gray-200 dark:border-gray-700">
                                         <div class="text-xs font-mono font-semibold text-gray-600 dark:text-gray-400">{{ $brg->no }}</div>
-                                        <div class="font-medium text-gray-900 dark:text-white mt-0.5">{{ $brg->nama_barang }}</div>
+                                        <div class="font-medium text-gray-900 dark:text-white mt-0.5 flex flex-wrap items-center gap-1.5">
+                                            <span>{{ $brg->nama_barang }}</span>
+                                            @php $rb = $brg->status_racikan_badge; @endphp
+                                            <span style="background-color: {{ $rb['bg'] }}; color: {{ $rb['text'] }}; border: 1px solid {{ $rb['border'] }};"
+                                                  class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold">
+                                                {{ $rb['label'] }}
+                                            </span>
+                                        </div>
                                     </td>
                                     <td class="py-3 px-4 border-r border-gray-200 dark:border-gray-700 tabular-nums">
                                         {{ $brg->tanggal_expired ? $brg->tanggal_expired->format('Y-m-d') : '-' }}
@@ -517,10 +552,10 @@
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between bg-purple-50/70 dark:bg-purple-950/30 shrink-0">
                     <div>
                         <h3 class="text-sm font-extrabold text-purple-900 dark:text-purple-200">
-                            ⚡ Input Cepat Barang Keluar Per Kategori (Stok Gudang Pusat)
+                            ⚡ Input Cepat Barang Keluar Per Kategori (Kelola Barang Gudang Pusat)
                         </h3>
                         <p class="text-xs text-purple-700/80 dark:text-purple-300/80 mt-0.5">
-                            Isi <b>Jumlah Keluar</b> hanya pada barang yang keluar (biarkan kosong untuk barang/kategori yang tidak keluar — otomatis dilewati).
+                            Data langsung dari <b>Kelola Barang Admin Gudang Pusat</b> (termasuk pilihan <b>Sudah Diracik</b> &amp; <b>Belum Diracik</b>). Isi <b>Jumlah Keluar</b> hanya pada barang yang keluar.
                         </p>
                     </div>
                     <button type="button" wire:click="tutupModalChecklist" class="text-gray-400 hover:text-gray-600 text-base cursor-pointer">✕</button>
@@ -534,6 +569,14 @@
                         @foreach ($this->kategoriList as $katIdx => $kat)
                             <option value="{{ $kat }}">{{ $katIdx + 1 }}. {{ $kat }}</option>
                         @endforeach
+                    </select>
+
+                    <select wire:model.live="checklistStatus"
+                            class="rounded-xl border border-blue-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-white outline-none">
+                        <option value="">Semua Status (Non / Belum / Sudah Racik)</option>
+                        <option value="Sudah Diracik">Sudah Diracik</option>
+                        <option value="Belum Diracik">Belum Diracik</option>
+                        <option value="Non Racikan">Non Racikan</option>
                     </select>
 
                     <input type="text"
@@ -568,7 +611,17 @@
                                     <tr class="text-center transition {{ $filled ? 'bg-emerald-50/60 dark:bg-emerald-950/20' : 'hover:bg-slate-50/70 dark:hover:bg-gray-800/50' }}"
                                         wire:key="chk-{{ $pKey }}">
                                         <td class="py-2 px-3 text-left">
-                                            <div class="font-bold text-gray-900 dark:text-white">{{ $prod['nama_barang'] }}</div>
+                                            <div class="font-bold text-gray-900 dark:text-white flex flex-wrap items-center gap-1.5">
+                                                <span>{{ $prod['nama_barang'] }}</span>
+                                                @php $stChk = $prod['status_racikan'] ?? 'Non Racikan'; @endphp
+                                                @if ($stChk === 'Sudah Diracik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Sudah Diracik</span>
+                                                @elseif ($stChk === 'Belum Diracik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Belum Diracik</span>
+                                                @else
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">Non Racikan</span>
+                                                @endif
+                                            </div>
                                             <div class="text-[10px] font-mono text-gray-400">SKU: {{ $prod['no'] }}</div>
                                         </td>
                                         <td class="py-2 px-2.5 tabular-nums font-bold {{ $prod['stok_tersedia'] > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-500' }}">

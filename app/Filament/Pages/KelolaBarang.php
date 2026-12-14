@@ -43,7 +43,13 @@ class KelolaBarang extends Page
 
     public static function getNavigationBadge(): ?string
     {
-        return (string) Barang::count();
+        return (string) Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->count();
     }
 
     public static function getNavigationBadgeColor(): ?string
@@ -54,6 +60,11 @@ class KelolaBarang extends Page
     public function getBarangsProperty()
     {
         return Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
             ->with('barangMasuks')
             ->select([
                 'id',
@@ -68,7 +79,8 @@ class KelolaBarang extends Page
                 'tanggal_masuk',
                 'tanggal_expired',
             ])
-            ->orderBy('no', 'asc')
+            ->orderByRaw('CAST(no AS UNSIGNED) ASC')
+            ->orderBy('id', 'asc')
             ->get();
     }
 

@@ -10,17 +10,22 @@ use Illuminate\Support\Collection;
 trait InteractsWithBarangKeluarKatalog
 {
     public string $input_kategori = '';
+    public string $input_status_racikan = '';
 
-    // Modal Opsi B: Input Cepat Per Kategori (Checklist)
+    // Filter status racikan pada modal List Barang
+    public string $filterStatusModal = '';
+
+    // Modal Opsi B: Input Cepat Per Kategori (Checklist dari Kelola Barang Admin Gudang Pusat)
     public bool $showModalChecklist = false;
     public string $checklistKategori = '';
+    public string $checklistStatus = '';
     public string $checklistSearch = '';
     public array $checklistQty = [];
     public array $checklistExp = [];
 
     public function getKatalogStokProperty(): array
     {
-        return BarangKeluarModel::getKatalogStokGudangPusat($this->tanggal_keluar ?: null);
+        return BarangKeluarModel::getKatalogKelolaBarangGudangPusat();
     }
 
     public function getKategoriListProperty(): array
@@ -52,7 +57,7 @@ trait InteractsWithBarangKeluarKatalog
     }
 
     /**
-     * Daftar katalog dikelompokkan per kategori untuk Modal Opsi B (Input Cepat Per Kategori)
+     * Daftar katalog Kelola Barang Gudang Pusat dikelompokkan per kategori untuk Modal Opsi B
      */
     public function getChecklistGroupsProperty(): Collection
     {
@@ -62,11 +67,16 @@ trait InteractsWithBarangKeluarKatalog
             $produk = $produk->filter(fn ($p) => $p['kategori'] === $this->checklistKategori);
         }
 
+        if ($this->checklistStatus !== '') {
+            $produk = $produk->filter(fn ($p) => ($p['status_racikan'] ?? 'Non Racikan') === $this->checklistStatus);
+        }
+
         if (trim($this->checklistSearch) !== '') {
             $term = strtolower(trim($this->checklistSearch));
             $produk = $produk->filter(fn ($p) => str_contains(strtolower($p['nama_barang']), $term)
                 || str_contains(strtolower($p['kategori']), $term)
-                || str_contains(strtolower((string) $p['no']), $term));
+                || str_contains(strtolower((string) $p['no']), $term)
+                || str_contains(strtolower((string) ($p['status_racikan'] ?? '')), $term));
         }
 
         return $produk->groupBy('kategori');
@@ -80,6 +90,7 @@ trait InteractsWithBarangKeluarKatalog
         }
 
         $this->input_kategori = (string) $found['kategori'];
+        $this->input_status_racikan = (string) ($found['status_racikan'] ?? 'Non Racikan');
         $this->selected_barang_id = $found['barang_id'] ? (int) $found['barang_id'] : null;
         $this->input_no_barang = (string) ($found['no'] ?: '-');
         $this->input_nama_barang = (string) $found['nama_barang'];
@@ -94,16 +105,20 @@ trait InteractsWithBarangKeluarKatalog
     public function bukaModalChecklist(): void
     {
         $this->checklistKategori = '';
+        $this->checklistStatus = '';
         $this->checklistSearch = '';
         $this->checklistQty = [];
         $this->checklistExp = [];
 
-        // Pre-fill expired default dari katalog (dan jumlah jika sudah ada di keranjang)
-        $existingByName = collect($this->items)->keyBy(fn ($it) => strtolower(trim((string) $it['nama_barang'])));
+        // Pre-fill berdasarkan barang_id agar Belum Diracik & Sudah Diracik pada produk sama tidak tertukar
+        $existingById = collect($this->items)
+            ->filter(fn ($it) => ! empty($it['barang_id']))
+            ->keyBy(fn ($it) => (int) $it['barang_id']);
 
         foreach ($this->produkKatalog as $prod) {
             $key = $prod['key'];
-            $ex = $existingByName->get(strtolower(trim($prod['nama_barang'])));
+            $bId = $prod['barang_id'] ? (int) $prod['barang_id'] : null;
+            $ex = $bId ? $existingById->get($bId) : null;
             $this->checklistQty[$key] = $ex ? (string) $ex['jumlah'] : '';
             $this->checklistExp[$key] = $ex && ! empty($ex['tanggal_expired'])
                 ? $ex['tanggal_expired']
@@ -123,10 +138,13 @@ trait InteractsWithBarangKeluarKatalog
         $addedCount = 0;
         $updatedCount = 0;
 
-        // Index item keranjang saat ini berdasarkan nama produk (lowercase)
+        // Index keranjang berdasarkan barang_id (fallback nama_barang) agar Belum Diracik & Sudah Diracik tetap terpisah
         $currentMap = [];
         foreach ($this->items as $idx => $it) {
-            $currentMap[strtolower(trim((string) $it['nama_barang']))] = $idx;
+            $itemKey = ! empty($it['barang_id'])
+                ? ('id_' . (int) $it['barang_id'])
+                : ('name_' . strtolower(trim((string) $it['nama_barang'])));
+            $currentMap[$itemKey] = $idx;
         }
 
         foreach ($this->produkKatalog as $prod) {
@@ -138,14 +156,14 @@ trait InteractsWithBarangKeluarKatalog
 
             $qty = (int) $rawQty;
             $exp = trim((string) ($this->checklistExp[$key] ?? '')) ?: ($prod['tanggal_expired'] ?: null);
+            $status = (string) ($prod['status_racikan'] ?? 'Non Racikan');
 
-            // Validasi stok master jika terhubung dengan Barang
             if (! empty($prod['barang_id'])) {
                 $barang = Barang::find($prod['barang_id']);
                 $maxStok = $barang ? (int) $barang->jumlah : (int) $prod['stok_tersedia'];
                 if ($barang && $qty > $maxStok) {
                     Notification::make()
-                        ->title("Stok '{$prod['nama_barang']}' tidak mencukupi (Sisa: {$maxStok}, diminta: {$qty}).")
+                        ->title("Stok '{$prod['nama_barang']}' ({$status}) tidak mencukupi (Sisa: {$maxStok}, diminta: {$qty}).")
                         ->danger()
                         ->send();
                     return;
@@ -157,17 +175,21 @@ trait InteractsWithBarangKeluarKatalog
                 'no_barang' => $prod['no'] ?: '-',
                 'nama_barang' => $prod['nama_barang'],
                 'kategori' => $prod['kategori'] ?: 'Lainnya',
+                'status_racikan' => $status,
                 'tanggal_expired' => $exp,
                 'jumlah' => $qty,
             ];
 
-            $nameKey = strtolower(trim($prod['nama_barang']));
-            if (isset($currentMap[$nameKey])) {
-                $this->items[$currentMap[$nameKey]] = array_merge($this->items[$currentMap[$nameKey]], $payload);
+            $itemKey = ! empty($prod['barang_id'])
+                ? ('id_' . (int) $prod['barang_id'])
+                : ('name_' . strtolower(trim($prod['nama_barang'])));
+
+            if (isset($currentMap[$itemKey])) {
+                $this->items[$currentMap[$itemKey]] = array_merge($this->items[$currentMap[$itemKey]], $payload);
                 $updatedCount++;
             } else {
                 $this->items[] = $payload;
-                $currentMap[$nameKey] = count($this->items) - 1;
+                $currentMap[$itemKey] = count($this->items) - 1;
                 $addedCount++;
             }
         }
@@ -180,13 +202,12 @@ trait InteractsWithBarangKeluarKatalog
             return;
         }
 
-        // Otomatis urutkan seluruh daftar sesuai urutan kategori Stok Gudang Pusat
         $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
         $this->showModalChecklist = false;
 
         Notification::make()
             ->title('Daftar barang keluar diperbarui & diurutkan sesuai kategori!')
-            ->body(($addedCount + $updatedCount) . ' item berhasil dimasukkan dari Input Cepat Per Kategori.')
+            ->body(($addedCount + $updatedCount) . ' item berhasil dimasukkan dari Kelola Barang Gudang Pusat.')
             ->success()
             ->send();
     }

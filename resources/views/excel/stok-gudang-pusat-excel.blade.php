@@ -43,7 +43,7 @@
 <body>
     <table>
         <tr>
-            <td colspan="25" class="header-title">STOK GUDANG PUSAT {{ strtoupper($periodeLabel) }}</td>
+            <td colspan="27" class="header-title">STOK GUDANG PUSAT {{ strtoupper($periodeLabel) }}</td>
         </tr>
         <thead>
             <tr>
@@ -53,6 +53,8 @@
                 <th rowspan="2" class="bg-gray">Rata rata<br>2 bulan</th>
                 <th rowspan="2" class="bg-gray">Rata-rata<br>1 bulan</th>
                 <th rowspan="2" class="bg-gray">Stok<br>awal</th>
+                <th rowspan="2" class="bg-pwk">Belum<br>Racik</th>
+                <th rowspan="2" class="bg-bdg">Sudah<br>Racik</th>
                 <th colspan="2" class="bg-gray">Barang Masuk</th>
                 <th colspan="7" class="bg-gray">PENGELUARAN</th>
                 <th rowspan="2" class="bg-gray">Total<br>keluar</th>
@@ -79,22 +81,26 @@
             </tr>
         </thead>
         <tbody>
+            @php $runningNo = 0; @endphp
             @foreach ($groups as $kategori => $items)
                 <tr>
-                    <td colspan="25" class="bg-kategori">{{ $kategori }}</td>
+                    <td colspan="27" class="bg-kategori">{{ $kategori }}</td>
                 </tr>
                 @foreach ($items as $item)
                     @php
+                        $runningNo++;
                         $pesanLower = strtolower($item->status_pesan_otomatis);
                         $classPesan = $pesanLower === 'pesan' ? 'bg-pesan' : ($pesanLower === 'discontinue' ? 'bg-discontinue' : '');
                     @endphp
                     <tr>
-                        <td>{{ $item->no_urut }}</td>
+                        <td>{{ $runningNo }}</td>
                         <td class="text-left font-bold">{{ $item->nama_barang }}</td>
                         <td>{{ $item->rata_3_bulan ?: '' }}</td>
                         <td>{{ $item->rata_2_bulan ?: '' }}</td>
                         <td>{{ $item->rata_1_bulan ?: '' }}</td>
                         <td>{{ $item->stok_awal ?: 0 }}</td>
+                        <td>{{ $item->stok_belum_racik !== null ? $item->stok_belum_racik : '' }}</td>
+                        <td>{{ $item->stok_sudah_racik !== null ? $item->stok_sudah_racik : '' }}</td>
                         <td>{{ $item->masuk_pabrik ?: '' }}</td>
                         <td>{{ $item->masuk_cabang ?: '' }}</td>
                         <td>{{ $item->keluar_ibu ?: '' }}</td>

@@ -180,6 +180,8 @@ class TambahBarang extends Page implements HasForms
     public function simpan(): void
     {
         $validated = $this->form->getState();
+        $validated['cabang'] = 'Gudang Pusat';
+        $validated['user_id'] = auth()->id();
 
         $barang = Barang::create($validated);
 

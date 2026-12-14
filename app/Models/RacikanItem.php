@@ -16,6 +16,7 @@ class RacikanItem extends Model
     protected $fillable = [
         'racikan_id',
         'aturan_racikan_id',
+        'barang_asal_id',
         'barang_hasil_id',
         'nama_barang',
         'minimal_racik',
@@ -43,6 +44,11 @@ class RacikanItem extends Model
     public function aturanRacikan(): BelongsTo
     {
         return $this->belongsTo(AturanRacikan::class, 'aturan_racikan_id');
+    }
+
+    public function barangAsal(): BelongsTo
+    {
+        return $this->belongsTo(Barang::class, 'barang_asal_id');
     }
 
     public function barangHasil(): BelongsTo

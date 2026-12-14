@@ -155,7 +155,7 @@
         <!-- Tabel Spreadsheet STOK GUDANG PUSAT (Persis Sesuai Gambar) -->
         <div class="rounded-2xl bg-white dark:bg-gray-900 shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10 overflow-hidden">
             <div class="overflow-x-auto w-full">
-                <table class="min-w-[1700px] w-full text-xs border-collapse">
+                <table class="min-w-[1850px] w-full text-xs border-collapse">
                     <thead>
                         <!-- Baris 1: Header Utama Berkelompok -->
                         <tr class="text-center font-bold text-slate-800 dark:text-slate-100 border-b border-slate-300 dark:border-slate-700">
@@ -165,6 +165,8 @@
                             <th rowspan="2" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700 w-20">Rata rata<br>2 bulan</th>
                             <th rowspan="2" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700 w-20">Rata-rata<br>1 bulan</th>
                             <th rowspan="2" class="p-2 bg-slate-100 dark:bg-slate-800/70 border-r border-slate-300 dark:border-slate-700 w-16">Stok<br>awal</th>
+                            <th rowspan="2" class="p-2 bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-r border-slate-300 dark:border-slate-700 w-16">Belum<br>Racik</th>
+                            <th rowspan="2" class="p-2 bg-emerald-100 dark:bg-emerald-950/50 text-emerald-900 dark:text-emerald-200 border-r border-slate-300 dark:border-slate-700 w-16">Sudah<br>Racik</th>
                             
                             <!-- Subheader Masuk -->
                             <th colspan="2" class="p-2 bg-slate-200 dark:bg-slate-800 border-r border-slate-300 dark:border-slate-700">Barang Masuk</th>
@@ -206,16 +208,18 @@
                     </thead>
 
                     <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                        @php $runningNo = 0; @endphp
                         @forelse ($this->perencanaan_stoks_grouped as $kategori => $items)
                             <!-- Baris Header Kategori (Pembersih, Sabun, Sunblock, Pelembab, Serum, dll) -->
                             <tr class="bg-purple-50/80 dark:bg-purple-950/40 font-bold border-y-2 border-purple-200 dark:border-purple-800">
-                                <td colspan="26" class="py-2 px-4 text-purple-900 dark:text-purple-200 text-center tracking-wide uppercase text-xs">
+                                <td colspan="28" class="py-2 px-4 text-purple-900 dark:text-purple-200 text-center tracking-wide uppercase text-xs">
                                     ✦ {{ $kategori }} ({{ $items->count() }} Produk) ✦
                                 </td>
                             </tr>
 
                             @foreach ($items as $item)
                                 @php
+                                    $runningNo++;
                                     $pesanLower = strtolower($item->status_pesan_otomatis);
                                     $badge = $item->badge_status_pesan;
                                     $isDefisit3 = $item->selisih_3_bulan < 0;
@@ -223,7 +227,7 @@
                                 @endphp
                                 <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition border-b border-slate-200 dark:border-slate-800 text-center text-slate-800 dark:text-slate-200">
                                     <td class="p-2 border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold text-slate-500">
-                                        {{ $item->no_urut ?: $loop->iteration }}
+                                        {{ $runningNo }}
                                     </td>
                                     <td class="p-2 border-r border-slate-200 dark:border-slate-800 text-left font-bold text-slate-900 dark:text-white">
                                         {{ $item->nama_barang }}
@@ -239,6 +243,12 @@
                                     </td>
                                     <td class="p-2 border-r border-slate-200 dark:border-slate-800 font-bold tabular-nums bg-slate-50/50 dark:bg-slate-800/40">
                                         {{ $item->stok_awal ?: 0 }}
+                                    </td>
+                                    <td class="p-2 border-r border-slate-200 dark:border-slate-800 tabular-nums bg-amber-50/40 dark:bg-amber-950/20 {{ $item->stok_belum_racik !== null && $item->stok_belum_racik > 0 ? 'font-bold text-amber-700 dark:text-amber-300' : 'text-slate-400' }}">
+                                        {{ $item->stok_belum_racik !== null ? number_format($item->stok_belum_racik, 0, ',', '.') : '-' }}
+                                    </td>
+                                    <td class="p-2 border-r border-slate-200 dark:border-slate-800 tabular-nums bg-emerald-50/40 dark:bg-emerald-950/20 {{ $item->stok_sudah_racik !== null && $item->stok_sudah_racik > 0 ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'text-slate-400' }}">
+                                        {{ $item->stok_sudah_racik !== null ? number_format($item->stok_sudah_racik, 0, ',', '.') : '-' }}
                                     </td>
 
                                     <!-- Masuk -->
@@ -354,7 +364,7 @@
                             @endforeach
                         @empty
                             <tr>
-                                <td colspan="26" class="py-12 text-center text-slate-500">
+                                <td colspan="28" class="py-12 text-center text-slate-500">
                                     <div class="max-w-md mx-auto space-y-3">
                                         <div class="text-3xl">📭</div>
                                         <div class="font-bold text-sm text-slate-800 dark:text-slate-200">

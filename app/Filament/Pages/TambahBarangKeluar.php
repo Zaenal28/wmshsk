@@ -59,17 +59,27 @@ class TambahBarangKeluar extends Page
     public function getDaftarBarangProperty()
     {
         return Barang::query()
-            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik'])
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik'])
+            ->when($this->filterStatusModal !== '', function ($q) {
+                $q->where('status_racikan', $this->filterStatusModal);
+            })
             ->when($this->searchModal !== '', function ($q) {
                 $term = '%' . trim($this->searchModal) . '%';
                 $q->where(function ($sub) use ($term) {
                     $sub->where('no', 'like', $term)
                         ->orWhere('nama_barang', 'like', $term)
-                        ->orWhere('kategori', 'like', $term);
+                        ->orWhere('kategori', 'like', $term)
+                        ->orWhere('status_racikan', 'like', $term);
                 });
             })
-            ->orderBy('no', 'asc')
-            ->limit(200)
+            ->orderByRaw('CAST(no AS UNSIGNED) ASC')
+            ->orderBy('id', 'asc')
+            ->limit(250)
             ->get();
     }
 
@@ -125,6 +135,7 @@ class TambahBarangKeluar extends Page
     {
         $this->selected_barang_id = $barang->id;
         $this->input_kategori = (string) ($barang->kategori ?: 'Lainnya');
+        $this->input_status_racikan = (string) ($barang->status_racikan ?: 'Non Racikan');
         $this->input_no_barang = (string) $barang->no;
         $this->input_nama_barang = (string) $barang->nama_barang;
         $this->input_expired = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
@@ -138,6 +149,7 @@ class TambahBarangKeluar extends Page
     {
         $this->editingIndex = -1;
         $this->selected_barang_id = null;
+        $this->input_status_racikan = '';
         $this->input_no_barang = '';
         $this->input_nama_barang = '';
         $this->input_expired = '';
@@ -151,6 +163,7 @@ class TambahBarangKeluar extends Page
             $this->editingIndex = $index;
             $this->selected_barang_id = $this->items[$index]['barang_id'] ?? null;
             $this->input_kategori = (string) ($this->items[$index]['kategori'] ?? '');
+            $this->input_status_racikan = (string) ($this->items[$index]['status_racikan'] ?? '');
             $this->input_no_barang = (string) ($this->items[$index]['no_barang'] ?? '');
             $this->input_nama_barang = (string) ($this->items[$index]['nama_barang'] ?? '');
             $this->input_expired = (string) ($this->items[$index]['tanggal_expired'] ?? '');
@@ -210,6 +223,7 @@ class TambahBarangKeluar extends Page
             'no_barang' => $this->input_no_barang ?: '-',
             'nama_barang' => $this->input_nama_barang,
             'kategori' => $kategori,
+            'status_racikan' => $this->input_status_racikan ?: 'Non Racikan',
             'tanggal_expired' => $this->input_expired ?: null,
             'jumlah' => $qty,
         ];

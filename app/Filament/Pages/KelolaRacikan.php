@@ -497,13 +497,30 @@ class KelolaRacikan extends Page
                     $qtyRacik = (int) $prod['jumlah_racik'];
                     $expiredHasil = $prod['tanggal_expired_hasil'] ?: now()->addYear()->format('Y-m-d');
 
-                    // 1. Tambah stok barang hasil racikan dengan status_racikan = 'Sudah Diracik' (agar siap untuk Barang Keluar)
+                    // 1a. Cek apakah produk ini memiliki baris stok dasar "Belum Diracik" -> kurangi otomatis!
+                    $barangAsal = Barang::whereRaw('LOWER(TRIM(nama_barang)) = ?', [strtolower(trim($prod['nama_produk']))])
+                        ->where('status_racikan', 'Belum Diracik')
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($barangAsal) {
+                        if ((int) $barangAsal->jumlah < $qtyRacik) {
+                            throw new \RuntimeException("Stok 'Belum Diracik' untuk {$barangAsal->nama_barang} tidak mencukupi (butuh {$qtyRacik}, tersedia {$barangAsal->jumlah}).");
+                        }
+                        $barangAsal->decrement('jumlah', $qtyRacik);
+                    }
+
+                    // 1b. Tambah stok barang hasil racikan dengan status_racikan = 'Sudah Diracik' (agar siap untuk Barang Keluar)
                     $barangHasil = null;
                     if (! empty($prod['barang_id'])) {
-                        $barangHasil = Barang::whereKey($prod['barang_id'])->lockForUpdate()->first();
+                        $candidate = Barang::whereKey($prod['barang_id'])->lockForUpdate()->first();
+                        if ($candidate && $candidate->status_racikan === 'Sudah Diracik') {
+                            $barangHasil = $candidate;
+                        }
                     }
                     if (! $barangHasil) {
                         $barangHasil = Barang::whereRaw('LOWER(TRIM(nama_barang)) = ?', [strtolower(trim($prod['nama_produk']))])
+                            ->where('status_racikan', 'Sudah Diracik')
                             ->lockForUpdate()
                             ->first();
                     }
@@ -511,23 +528,24 @@ class KelolaRacikan extends Page
                     if ($barangHasil) {
                         $barangHasil->increment('jumlah', $qtyRacik);
                         $barangHasil->update([
-                            'status_racikan' => 'Sudah Diracik',
                             'tanggal_expired' => $expiredHasil ?: $barangHasil->tanggal_expired,
                         ]);
                     } else {
                         $maxNo = (int) DB::table('barangs')->selectRaw('MAX(CAST(no AS UNSIGNED)) as m')->value('m');
                         $barangHasil = Barang::create([
                             'no' => str_pad((string) ($maxNo + 1), 3, '0', STR_PAD_LEFT),
-                            'supplier' => 'Gudang Pusat (Racikan)',
+                            'supplier' => $barangAsal?->supplier ?: 'Gudang Pusat (Racikan)',
+                            'no_kontak_distributor' => $barangAsal?->no_kontak_distributor,
                             'nama_barang' => $prod['nama_produk'],
                             'status_racikan' => 'Sudah Diracik',
                             'jumlah' => $qtyRacik,
                             'tanggal_masuk' => $this->tanggal_racik ?: now()->format('Y-m-d'),
                             'tanggal_expired' => $expiredHasil,
-                            'kategori' => 'Cream Malam',
-                            'alokasi_penyimpanan' => 'Gudang Pusat Lt1',
-                            'satuan' => $prod['satuan_hasil'] ?: 'pot',
-                            'harga_barang' => 0,
+                            'kategori' => $barangAsal?->kategori ?: 'Cream Malam',
+                            'alokasi_penyimpanan' => $barangAsal?->alokasi_penyimpanan ?: 'Gudang Pusat Lt1',
+                            'satuan' => $barangAsal?->satuan ?: ($prod['satuan_hasil'] ?: 'pot'),
+                            'harga_barang' => $barangAsal?->harga_barang ?? 0,
+                            'cabang' => 'Gudang Pusat',
                         ]);
                     }
 
@@ -535,6 +553,7 @@ class KelolaRacikan extends Page
                     $racikanItem = RacikanItem::create([
                         'racikan_id' => $racikan->id,
                         'aturan_racikan_id' => $prod['aturan_racikan_id'] ?? null,
+                        'barang_asal_id' => $barangAsal?->id,
                         'barang_hasil_id' => $barangHasil->id,
                         'nama_barang' => $barangHasil->nama_barang,
                         'minimal_racik' => (int) $prod['minimal_racik'],
@@ -880,9 +899,12 @@ class KelolaRacikan extends Page
 
         if ($racikan) {
             DB::transaction(function () use ($racikan) {
-                // 1. Rollback stok hasil racikan
+                // 1. Rollback stok hasil racikan & stok dasar Belum Diracik
                 if ($racikan->items->isNotEmpty()) {
                     foreach ($racikan->items as $it) {
+                        if ($it->barang_asal_id) {
+                            Barang::whereKey($it->barang_asal_id)->increment('jumlah', (int) $it->jumlah_racik);
+                        }
                         if ($it->barang_hasil_id) {
                             $brg = Barang::whereKey($it->barang_hasil_id)->lockForUpdate()->first();
                             if ($brg) {

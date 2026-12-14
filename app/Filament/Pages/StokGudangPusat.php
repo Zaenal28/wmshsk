@@ -124,8 +124,48 @@ class StokGudangPusat extends Page
 
         $items = $query->orderBy('id', 'asc')->get();
 
-        // Kelompokkan per kategori untuk tampilan rapi seperti Excel (standarkan LGNC -> Cream Malam)
-        return $items->groupBy(fn ($item) => PerencanaanStok::standardizeKategori($item->kategori, 'Lain-lain'));
+        // Untuk periode berjalan / mendatang, sinkronkan tampilan live kolom Belum Racik & Sudah Racik langsung dari Kelola Barang Gudang Pusat
+        if ($periode >= now()->format('Y-m')) {
+            $racikBarangs = Barang::query()
+                ->where(function ($q) {
+                    $q->where('cabang', 'Gudang Pusat')
+                        ->orWhereNull('cabang')
+                        ->orWhere('cabang', '');
+                })
+                ->whereIn('status_racikan', ['Belum Diracik', 'Sudah Diracik'])
+                ->get(['nama_barang', 'status_racikan', 'jumlah']);
+
+            $splitMap = [];
+            foreach ($racikBarangs as $rb) {
+                $k = strtolower(PerencanaanStok::standardizeProductName((string) $rb->nama_barang));
+                if (! isset($splitMap[$k])) {
+                    $splitMap[$k] = ['belum' => 0, 'sudah' => 0];
+                }
+                if ($rb->status_racikan === 'Belum Diracik') {
+                    $splitMap[$k]['belum'] += (int) $rb->jumlah;
+                } elseif ($rb->status_racikan === 'Sudah Diracik') {
+                    $splitMap[$k]['sudah'] += (int) $rb->jumlah;
+                }
+            }
+
+            foreach ($items as $it) {
+                $k = strtolower(PerencanaanStok::standardizeProductName((string) $it->nama_barang));
+                if (isset($splitMap[$k])) {
+                    $it->stok_belum_racik = $splitMap[$k]['belum'];
+                    $it->stok_sudah_racik = $splitMap[$k]['sudah'];
+                }
+            }
+        }
+
+        // Kelompokkan per kategori terurut baku & susun item A-Z (mengabaikan awalan "HSK Secret ")
+        return $items
+            ->groupBy(fn ($item) => PerencanaanStok::standardizeKategori($item->kategori, 'Lain-lain'))
+            ->sortBy(fn ($group, $kategori) => sprintf('%04d_%s', \App\Models\BarangKeluar::getKategoriRank($kategori), strtolower((string) $kategori)))
+            ->map(function ($group) {
+                return $group
+                    ->sortBy(fn ($item) => PerencanaanStok::getSortKeyNama($item->nama_barang), SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values();
+            });
     }
 
     public function sinkronkanDariWms(bool $silent = false): void

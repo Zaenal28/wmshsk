@@ -93,6 +93,6 @@ class PermintaanBarang extends Model
         return $resolved
             ->groupBy('resolved_kategori')
             ->sortBy(fn ($group, $kategori) => sprintf('%04d_%s', BarangKeluar::getKategoriRank($kategori), strtolower((string) $kategori)))
-            ->map(fn ($group) => $group->sortBy('nama_barang', SORT_NATURAL | SORT_FLAG_CASE)->values());
+            ->map(fn ($group) => $group->sortBy(fn ($it) => PerencanaanStok::getSortKeyNama($it->nama_barang), SORT_NATURAL | SORT_FLAG_CASE)->values());
     }
 }

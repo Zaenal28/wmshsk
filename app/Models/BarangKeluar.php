@@ -245,7 +245,10 @@ class BarangKeluar extends Model
                 return $katCmp;
             }
 
-            return strcasecmp((string) ($a['nama_barang'] ?? ''), (string) ($b['nama_barang'] ?? ''));
+            return strnatcasecmp(
+                PerencanaanStok::getSortKeyNama($a['nama_barang'] ?? ''),
+                PerencanaanStok::getSortKeyNama($b['nama_barang'] ?? '')
+            );
         });
 
         return array_values($items);
@@ -278,7 +281,16 @@ class BarangKeluar extends Model
             }
         }
 
-        $allBarangs = Barang::orderBy('no', 'asc')->get();
+        // Prioritaskan baris Sudah Diracik / Non Racikan (stok siap kirim) di atas Belum Diracik
+        $allBarangs = Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->orderByRaw("CASE WHEN status_racikan = 'Sudah Diracik' THEN 2 WHEN status_racikan = 'Non Racikan' THEN 1 ELSE 0 END ASC")
+            ->orderBy('no', 'asc')
+            ->get();
         $barangsById = $allBarangs->keyBy('id');
         $barangsByStdName = $allBarangs->keyBy(fn ($b) => strtolower(PerencanaanStok::standardizeProductName($b->nama_barang)));
 
@@ -357,10 +369,82 @@ class BarangKeluar extends Model
                 return $ra <=> $rb;
             }
 
-            return strcasecmp($a['nama_barang'], $b['nama_barang']);
+            return strnatcasecmp(
+                PerencanaanStok::getSortKeyNama($a['nama_barang']),
+                PerencanaanStok::getSortKeyNama($b['nama_barang'])
+            );
         });
 
         // Ekstrak daftar kategori unik yang sudah terurut baku
+        $kategoris = [];
+        foreach ($produk as $p) {
+            if (! in_array($p['kategori'], $kategoris, true)) {
+                $kategoris[] = $p['kategori'];
+            }
+        }
+
+        return [
+            'kategoris' => $kategoris,
+            'produk' => $produk,
+        ];
+    }
+
+    /**
+     * Ambil katalog produk langsung dari Kelola Barang user Admin Gudang Pusat (terurut baku sesuai kategori Stok Gudang Pusat)
+     * Menampilkan Non Racikan, Sudah Diracik, DAN Belum Diracik secara terpisah agar bisa dipilih pada Barang Keluar.
+     */
+    public static function getKatalogKelolaBarangGudangPusat(): array
+    {
+        $barangs = Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik'])
+            ->orderByRaw('CAST(no AS UNSIGNED) ASC')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $produk = [];
+        foreach ($barangs as $barang) {
+            $expDate = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
+            $kategori = PerencanaanStok::standardizeKategori($barang->kategori, 'Lainnya');
+            $status = $barang->status_racikan ?: 'Non Racikan';
+
+            $produk[] = [
+                'key' => 'brg_' . $barang->id,
+                'barang_id' => $barang->id,
+                'no' => (string) $barang->no,
+                'nama_barang' => $barang->nama_barang,
+                'kategori' => $kategori,
+                'stok_tersedia' => (int) $barang->jumlah,
+                'tanggal_expired' => $expDate,
+                'expired_label' => $expDate ? Carbon::parse($expDate)->format('n/Y') : '-',
+                'satuan' => $barang->satuan ?: 'Pcs',
+                'status_racikan' => $status,
+            ];
+        }
+
+        // Urutkan sesuai urutan kategori baku Stok Gudang Pusat, lalu nama barang, lalu Sudah Diracik di atas Belum Diracik
+        usort($produk, function ($a, $b) {
+            $ra = static::getKategoriRank($a['kategori']);
+            $rb = static::getKategoriRank($b['kategori']);
+            if ($ra !== $rb) {
+                return $ra <=> $rb;
+            }
+            $nameCmp = strnatcasecmp(
+                PerencanaanStok::getSortKeyNama($a['nama_barang']),
+                PerencanaanStok::getSortKeyNama($b['nama_barang'])
+            );
+            if ($nameCmp !== 0) {
+                return $nameCmp;
+            }
+            $rankStatus = ['Sudah Diracik' => 0, 'Belum Diracik' => 1, 'Non Racikan' => 2];
+
+            return ($rankStatus[$a['status_racikan']] ?? 9) <=> ($rankStatus[$b['status_racikan']] ?? 9);
+        });
+
         $kategoris = [];
         foreach ($produk as $p) {
             if (! in_array($p['kategori'], $kategoris, true)) {
@@ -403,6 +487,6 @@ class BarangKeluar extends Model
         return $resolved
             ->groupBy('resolved_kategori')
             ->sortBy(fn ($group, $kategori) => sprintf('%04d_%s', static::getKategoriRank($kategori), strtolower((string) $kategori)))
-            ->map(fn ($group) => $group->sortBy('nama_barang', SORT_NATURAL | SORT_FLAG_CASE)->values());
+            ->map(fn ($group) => $group->sortBy(fn ($it) => PerencanaanStok::getSortKeyNama($it->nama_barang), SORT_NATURAL | SORT_FLAG_CASE)->values());
     }
 }

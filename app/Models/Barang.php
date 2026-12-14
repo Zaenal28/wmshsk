@@ -480,9 +480,24 @@ class Barang extends Model
             }
         });
 
-        // Hapus dari periode aktif & masa depan jika barang dihapus dari master
+        // Hapus dari periode aktif & masa depan jika benar-benar tidak ada lagi baris lain dengan nama sama di Gudang Pusat
         static::deleted(function (Barang $barang) {
             $standardName = PerencanaanStok::standardizeProductName($barang->nama_barang);
+
+            $sibling = static::where('id', '!=', $barang->id)
+                ->where(function ($q) use ($barang, $standardName) {
+                    $q->where('nama_barang', $barang->nama_barang)
+                        ->orWhere('nama_barang', $standardName);
+                })
+                ->first();
+
+            if ($sibling) {
+                PerencanaanStok::where('barang_id', $barang->id)
+                    ->where('periode', '>=', date('Y-m'))
+                    ->update(['barang_id' => $sibling->id]);
+                return;
+            }
+
             PerencanaanStok::where(function ($q) use ($barang, $standardName) {
                 $q->where('barang_id', $barang->id)
                   ->orWhere('nama_barang', $barang->nama_barang)
