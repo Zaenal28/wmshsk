@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class PesananBarang extends Model
 {
@@ -96,5 +97,129 @@ class PesananBarang extends Model
         ];
 
         return ($namaBulan[(int) $month] ?? $month) . ' ' . $year;
+    }
+
+    /**
+     * Peta cepat master Barang Gudang Pusat berdasarkan id & nama terstandarisasi untuk lookup distributor
+     */
+    public static function buildDistributorLookup(): array
+    {
+        $barangs = Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->get(['id', 'nama_barang', 'supplier', 'no_kontak_distributor']);
+
+        $byId = [];
+        $byName = [];
+        foreach ($barangs as $b) {
+            $dist = trim((string) $b->supplier);
+            if ($dist === '' || $dist === '-') {
+                $dist = 'Tanpa Distributor';
+            }
+            $info = [
+                'distributor' => $dist,
+                'kontak' => trim((string) ($b->no_kontak_distributor ?? '')) ?: null,
+            ];
+            $byId[$b->id] = $info;
+            $stdKey = strtolower(PerencanaanStok::standardizeProductName((string) $b->nama_barang));
+            if (! isset($byName[$stdKey]) || $byName[$stdKey]['distributor'] === 'Tanpa Distributor') {
+                $byName[$stdKey] = $info;
+            }
+        }
+
+        return ['by_id' => $byId, 'by_name' => $byName];
+    }
+
+    public static function resolveDistributorInfo(?int $barangId, string $namaBarang, ?array $lookup = null): array
+    {
+        $lookup ??= static::buildDistributorLookup();
+
+        if ($barangId && isset($lookup['by_id'][$barangId])) {
+            return $lookup['by_id'][$barangId];
+        }
+
+        $stdKey = strtolower(PerencanaanStok::standardizeProductName($namaBarang));
+        if (isset($lookup['by_name'][$stdKey])) {
+            return $lookup['by_name'][$stdKey];
+        }
+
+        return ['distributor' => 'Tanpa Distributor', 'kontak' => null];
+    }
+
+    public static function getDistributorSortKey(?string $distributor): string
+    {
+        $clean = trim((string) $distributor);
+        if ($clean === '' || $clean === '-' || strcasecmp($clean, 'Tanpa Distributor') === 0) {
+            return 'zzzz_tanpa_distributor';
+        }
+
+        return '0_' . strtolower($clean);
+    }
+
+    /**
+     * Urutkan array item pesanan berdasarkan Distributor A-Z (Tanpa Distributor di bawah), lalu nama produk A-Z
+     */
+    public static function sortItemsByDistributor(array $items): array
+    {
+        usort($items, function (array $a, array $b) {
+            $da = static::getDistributorSortKey($a['distributor'] ?? '');
+            $db = static::getDistributorSortKey($b['distributor'] ?? '');
+            $dcmp = strcmp($da, $db);
+            if ($dcmp !== 0) {
+                return $dcmp;
+            }
+
+            return strnatcasecmp(
+                PerencanaanStok::getSortKeyNama($a['nama_barang'] ?? ''),
+                PerencanaanStok::getSortKeyNama($b['nama_barang'] ?? '')
+            );
+        });
+
+        return array_values($items);
+    }
+
+    /**
+     * Kelompokkan item pesanan berdasarkan Distributor terurut A-Z (untuk cetak PDF Surat Pesanan Barang)
+     */
+    public function getItemsGroupedByDistributorAttribute(): Collection
+    {
+        $items = $this->relationLoaded('items')
+            ? $this->items
+            : $this->items()->with('barang')->get();
+
+        $lookup = static::buildDistributorLookup();
+
+        $resolved = $items->map(function (PesananBarangItem $it) use ($lookup) {
+            $info = static::resolveDistributorInfo(
+                $it->barang_id ? (int) $it->barang_id : null,
+                (string) $it->nama_barang,
+                $lookup
+            );
+
+            $it->resolved_distributor = $info['distributor'];
+            $it->resolved_kontak = $info['kontak'];
+
+            return $it;
+        });
+
+        return $resolved
+            ->groupBy('resolved_distributor')
+            ->sortBy(fn ($group, $dist) => static::getDistributorSortKey($dist))
+            ->map(function (Collection $group, string $dist) {
+                $sortedItems = $group
+                    ->sortBy(fn ($it) => PerencanaanStok::getSortKeyNama($it->nama_barang), SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values();
+                $kontak = $sortedItems->pluck('resolved_kontak')->filter()->first();
+
+                return (object) [
+                    'distributor' => $dist,
+                    'kontak' => $kontak,
+                    'items' => $sortedItems,
+                ];
+            })
+            ->values();
     }
 }

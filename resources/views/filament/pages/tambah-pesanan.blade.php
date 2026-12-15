@@ -119,50 +119,66 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                        @forelse ($items as $idx => $item)
-                            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 text-center" wire:key="tambah-item-{{ $idx }}-{{ $item['perencanaan_stok_id'] }}">
-                                <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-800 font-bold text-slate-500">
-                                    {{ $idx + 1 }}
-                                </td>
-                                <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800 text-left">
-                                    <div class="font-bold text-slate-900 dark:text-white">{{ $item['nama_barang'] }}</div>
-                                    @if (!empty($item['kategori']))
-                                        <div class="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">{{ $item['kategori'] }}</div>
+                        @php $rowNo = 0; @endphp
+                        @forelse ($this->itemsGrouped as $group)
+                            <tr class="bg-blue-50/90 dark:bg-blue-950/40 border-y border-blue-200 dark:border-blue-800">
+                                <td colspan="9" class="py-2 px-3.5 text-left font-extrabold text-blue-900 dark:text-blue-200 text-xs">
+                                    <span>🏢 {{ strtoupper($group->distributor) }}</span>
+                                    @if (!empty($group->kontak))
+                                        <span class="font-semibold text-blue-700 dark:text-blue-300 ml-2">— {{ $group->kontak }}</span>
                                     @endif
-                                </td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
-                                    {{ $item['rata_3_bulan'] }}
-                                </td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
-                                    {{ $item['rata_2_bulan'] }}
-                                </td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
-                                    {{ $item['rata_1_bulan'] }}
-                                </td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-bold">
-                                    {{ $item['stok_saat_pesan'] }}
-                                </td>
-                                <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
-                                    <input type="text"
-                                           wire:model="items.{{ $idx }}.jumlah_pesan"
-                                           placeholder="misal: 200 / 10 box"
-                                           class="w-full text-xs text-center font-bold rounded-lg border-blue-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
-                                </td>
-                                <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
-                                    <input type="text"
-                                           wire:model="items.{{ $idx }}.keterangan"
-                                           placeholder="Boleh dikosongkan..."
-                                           class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2.5 focus:ring-blue-500" />
-                                </td>
-                                <td class="py-2 px-2">
-                                    <button type="button"
-                                            wire:click="hapusItem({{ $idx }})"
-                                            title="Hapus dari daftar"
-                                            class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer">
-                                        <x-filament::icon icon="heroicon-m-trash" class="w-4 h-4" />
-                                    </button>
+                                    <span class="ml-2 text-[11px] font-bold text-blue-600 dark:text-blue-400">({{ $group->items->count() }} Barang)</span>
                                 </td>
                             </tr>
+                            @foreach ($group->items as $item)
+                                @php
+                                    $rowNo++;
+                                    $idx = $item['_index'];
+                                @endphp
+                                <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 text-center" wire:key="tambah-item-{{ $idx }}-{{ $item['perencanaan_stok_id'] }}">
+                                    <td class="py-2.5 px-2.5 border-r border-slate-200 dark:border-slate-800 font-bold text-slate-500">
+                                        {{ $rowNo }}
+                                    </td>
+                                    <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800 text-left">
+                                        <div class="font-bold text-slate-900 dark:text-white">{{ $item['nama_barang'] }}</div>
+                                        @if (!empty($item['kategori']))
+                                            <div class="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">{{ $item['kategori'] }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
+                                        {{ $item['rata_3_bulan'] }}
+                                    </td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
+                                        {{ $item['rata_2_bulan'] }}
+                                    </td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-medium">
+                                        {{ $item['rata_1_bulan'] }}
+                                    </td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-bold">
+                                        {{ $item['stok_saat_pesan'] }}
+                                    </td>
+                                    <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
+                                        <input type="text"
+                                               wire:model="items.{{ $idx }}.jumlah_pesan"
+                                               placeholder="misal: 200 / 10 box"
+                                               class="w-full text-xs text-center font-bold rounded-lg border-blue-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
+                                    </td>
+                                    <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
+                                        <input type="text"
+                                               wire:model="items.{{ $idx }}.keterangan"
+                                               placeholder="Boleh dikosongkan..."
+                                               class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2.5 focus:ring-blue-500" />
+                                    </td>
+                                    <td class="py-2 px-2">
+                                        <button type="button"
+                                                wire:click="hapusItem({{ $idx }})"
+                                                title="Hapus dari daftar"
+                                                class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer">
+                                            <x-filament::icon icon="heroicon-m-trash" class="w-4 h-4" />
+                                        </button>
+                                    </td>
+                                </tr>
+                            @endforeach
                         @empty
                             <tr>
                                 <td colspan="9" class="py-12 text-center text-gray-500">
@@ -265,7 +281,12 @@
                                     @endphp
                                     <tr class="hover:bg-purple-50/40 dark:hover:bg-gray-800/60 text-center">
                                         <td class="py-2.5 px-3 text-left font-bold text-gray-900 dark:text-white">
-                                            {{ $stok->nama_barang }}
+                                            <div>{{ $stok->nama_barang }}</div>
+                                            @if (!empty($stok->distributor_name))
+                                                <div class="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                                                    🏢 {{ $stok->distributor_name }}
+                                                </div>
+                                            @endif
                                         </td>
                                         <td class="py-2.5 px-2 text-gray-500">
                                             {{ $stok->kategori ?: '-' }}

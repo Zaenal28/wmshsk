@@ -124,67 +124,81 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
-                        @forelse ($items as $idx => $item)
-                            @php
-                                $isItemSelesai = ($item['status'] ?? '') === \App\Models\PesananBarang::STATUS_SELESAI;
-                            @endphp
-                            <tr class="text-center transition {{ $isItemSelesai ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : 'hover:bg-amber-50/30 dark:hover:bg-slate-800/40' }}"
-                                wire:key="edit-item-{{ $idx }}-{{ $item['id'] ?? 'new' }}">
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 font-bold text-slate-500">
-                                    {{ $idx + 1 }}
-                                </td>
-                                <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800 text-left">
-                                    <div class="font-bold text-slate-900 dark:text-white">{{ $item['nama_barang'] }}</div>
-                                    @if (!empty($item['kategori']))
-                                        <div class="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">{{ $item['kategori'] }}</div>
+                        @php $rowNo = 0; @endphp
+                        @forelse ($this->itemsGrouped as $group)
+                            <tr class="bg-blue-50/90 dark:bg-blue-950/40 border-y border-blue-200 dark:border-blue-800">
+                                <td colspan="11" class="py-2 px-3.5 text-left font-extrabold text-blue-900 dark:text-blue-200 text-xs">
+                                    <span>🏢 {{ strtoupper($group->distributor) }}</span>
+                                    @if (!empty($group->kontak))
+                                        <span class="font-semibold text-blue-700 dark:text-blue-300 ml-2">— {{ $group->kontak }}</span>
                                     @endif
-                                </td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_3_bulan'] }}</td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_2_bulan'] }}</td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_1_bulan'] }}</td>
-                                <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-bold">{{ $item['stok_saat_pesan'] }}</td>
-                                <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
-                                    <input type="text"
-                                           wire:model="items.{{ $idx }}.jumlah_pesan"
-                                           class="w-full text-xs text-center font-bold rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
-                                </td>
-                                <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
-                                    <div class="flex items-center gap-1">
-                                        <input type="date"
-                                               wire:model.live="items.{{ $idx }}.tanggal_pesan"
-                                               class="w-full text-[11px] rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
-                                        @if (!empty($item['tanggal_pesan']))
-                                            <button type="button"
-                                                    wire:click="kosongkanTanggalPesanItem({{ $idx }})"
-                                                    title="Kosongkan tanggal pesan (belum di-ACC)"
-                                                    class="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-[10px] font-bold transition cursor-pointer">
-                                                ✕
-                                            </button>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
-                                    <select wire:model.live="items.{{ $idx }}.status"
-                                            class="w-full text-xs font-bold rounded-lg py-1.5 px-2 focus:ring-blue-500 {{ $isItemSelesai ? 'bg-emerald-100 border-emerald-400 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200' }}">
-                                        <option value="Masih Dipesan">● Masih Dipesan</option>
-                                        <option value="Selesai">✓ Selesai</option>
-                                    </select>
-                                </td>
-                                <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
-                                    <input type="text"
-                                           wire:model="items.{{ $idx }}.keterangan"
-                                           placeholder="Contoh: baru dikirim 99, sisanya 30 nov..."
-                                           class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2.5 focus:ring-blue-500" />
-                                </td>
-                                <td class="py-2 px-2">
-                                    <button type="button"
-                                            wire:click="hapusItem({{ $idx }})"
-                                            title="Hapus barang dari pesanan"
-                                            class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer">
-                                        <x-filament::icon icon="heroicon-m-trash" class="w-4 h-4" />
-                                    </button>
+                                    <span class="ml-2 text-[11px] font-bold text-blue-600 dark:text-blue-400">({{ $group->items->count() }} Barang)</span>
                                 </td>
                             </tr>
+                            @foreach ($group->items as $item)
+                                @php
+                                    $rowNo++;
+                                    $idx = $item['_index'];
+                                    $isItemSelesai = ($item['status'] ?? '') === \App\Models\PesananBarang::STATUS_SELESAI;
+                                @endphp
+                                <tr class="text-center transition {{ $isItemSelesai ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : 'hover:bg-amber-50/30 dark:hover:bg-slate-800/40' }}"
+                                    wire:key="edit-item-{{ $idx }}-{{ $item['id'] ?? 'new' }}">
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 font-bold text-slate-500">
+                                        {{ $rowNo }}
+                                    </td>
+                                    <td class="py-2.5 px-3 border-r border-slate-200 dark:border-slate-800 text-left">
+                                        <div class="font-bold text-slate-900 dark:text-white">{{ $item['nama_barang'] }}</div>
+                                        @if (!empty($item['kategori']))
+                                            <div class="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">{{ $item['kategori'] }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_3_bulan'] }}</td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_2_bulan'] }}</td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums">{{ $item['rata_1_bulan'] }}</td>
+                                    <td class="py-2.5 px-2 border-r border-slate-200 dark:border-slate-800 tabular-nums font-bold">{{ $item['stok_saat_pesan'] }}</td>
+                                    <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
+                                        <input type="text"
+                                               wire:model="items.{{ $idx }}.jumlah_pesan"
+                                               class="w-full text-xs text-center font-bold rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
+                                    </td>
+                                    <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
+                                        <div class="flex items-center gap-1">
+                                            <input type="date"
+                                                   wire:model.live="items.{{ $idx }}.tanggal_pesan"
+                                                   class="w-full text-[11px] rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
+                                            @if (!empty($item['tanggal_pesan']))
+                                                <button type="button"
+                                                        wire:click="kosongkanTanggalPesanItem({{ $idx }})"
+                                                        title="Kosongkan tanggal pesan (belum di-ACC)"
+                                                        class="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-[10px] font-bold transition cursor-pointer">
+                                                    ✕
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </td>
+                                    <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
+                                        <select wire:model.live="items.{{ $idx }}.status"
+                                                class="w-full text-xs font-bold rounded-lg py-1.5 px-2 focus:ring-blue-500 {{ $isItemSelesai ? 'bg-emerald-100 border-emerald-400 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200' : 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200' }}">
+                                            <option value="Masih Dipesan">● Masih Dipesan</option>
+                                            <option value="Selesai">✓ Selesai</option>
+                                        </select>
+                                    </td>
+                                    <td class="py-2 px-2.5 border-r border-slate-200 dark:border-slate-800">
+                                        <input type="text"
+                                               wire:model="items.{{ $idx }}.keterangan"
+                                               placeholder="Contoh: baru dikirim 99, sisanya 30 nov..."
+                                               class="w-full text-xs rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2.5 focus:ring-blue-500" />
+                                    </td>
+                                    <td class="py-2 px-2">
+                                        <button type="button"
+                                                wire:click="hapusItem({{ $idx }})"
+                                                title="Hapus barang dari pesanan"
+                                                class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition cursor-pointer">
+                                            <x-filament::icon icon="heroicon-m-trash" class="w-4 h-4" />
+                                        </button>
+                                    </td>
+                                </tr>
+                            @endforeach
                         @empty
                             <tr>
                                 <td colspan="11" class="py-10 text-center text-gray-500">

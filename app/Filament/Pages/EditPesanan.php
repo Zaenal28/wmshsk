@@ -48,7 +48,8 @@ class EditPesanan extends Page
     public function mount(int|string $record): void
     {
         $this->recordId = (int) $record;
-        $pesanan = PesananBarang::with('items')->findOrFail($this->recordId);
+        $pesanan = PesananBarang::with('items.barang')->findOrFail($this->recordId);
+        $lookup = PesananBarang::buildDistributorLookup();
 
         $this->no_pesanan = (string) $pesanan->no_pesanan;
         $this->tanggal_pesan = $pesanan->tanggal_pesan ? $pesanan->tanggal_pesan->format('Y-m-d') : now()->format('Y-m-d');
@@ -57,13 +58,21 @@ class EditPesanan extends Page
         $this->pic = (string) ($pesanan->pic ?? '');
         $this->catatan = (string) ($pesanan->catatan ?? '');
 
-        $this->items = $pesanan->items->map(function ($it) {
+        $mapped = $pesanan->items->map(function ($it) use ($lookup) {
+            $distInfo = PesananBarang::resolveDistributorInfo(
+                $it->barang_id ? (int) $it->barang_id : null,
+                (string) $it->nama_barang,
+                $lookup
+            );
+
             return [
                 'id' => $it->id,
                 'perencanaan_stok_id' => $it->perencanaan_stok_id,
                 'barang_id' => $it->barang_id,
                 'nama_barang' => $it->nama_barang,
                 'kategori' => $it->kategori,
+                'distributor' => $distInfo['distributor'],
+                'no_kontak_distributor' => $distInfo['kontak'],
                 'rata_3_bulan' => (int) $it->rata_3_bulan,
                 'rata_2_bulan' => (int) $it->rata_2_bulan,
                 'rata_1_bulan' => (int) $it->rata_1_bulan,
@@ -74,6 +83,37 @@ class EditPesanan extends Page
                 'keterangan' => (string) ($it->keterangan ?? ''),
             ];
         })->toArray();
+
+        $this->items = PesananBarang::sortItemsByDistributor($mapped);
+    }
+
+    public function getItemsGroupedProperty(): Collection
+    {
+        $indexed = collect($this->items)->map(function ($item, $idx) {
+            $item['_index'] = $idx;
+            $item['distributor'] = ! empty($item['distributor']) && $item['distributor'] !== '-'
+                ? $item['distributor']
+                : 'Tanpa Distributor';
+
+            return $item;
+        });
+
+        return $indexed
+            ->groupBy('distributor')
+            ->sortBy(fn ($group, $dist) => PesananBarang::getDistributorSortKey($dist))
+            ->map(function (Collection $group, string $dist) {
+                $sorted = $group
+                    ->sortBy(fn ($it) => PerencanaanStok::getSortKeyNama($it['nama_barang'] ?? ''), SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values();
+                $kontak = $sorted->pluck('no_kontak_distributor')->filter()->first();
+
+                return (object) [
+                    'distributor' => $dist,
+                    'kontak' => $kontak,
+                    'items' => $sorted,
+                ];
+            })
+            ->values();
     }
 
     public function getProgresStatsProperty(): array
@@ -148,12 +188,19 @@ class EditPesanan extends Page
             return;
         }
 
+        $distInfo = PesananBarang::resolveDistributorInfo(
+            $stok->barang_id ? (int) $stok->barang_id : null,
+            (string) $stok->nama_barang
+        );
+
         $this->items[] = [
             'id' => null,
             'perencanaan_stok_id' => $stok->id,
             'barang_id' => $stok->barang_id,
             'nama_barang' => $stok->nama_barang,
             'kategori' => $stok->kategori,
+            'distributor' => $distInfo['distributor'],
+            'no_kontak_distributor' => $distInfo['kontak'],
             'rata_3_bulan' => (int) $stok->rata_3_bulan,
             'rata_2_bulan' => (int) $stok->rata_2_bulan,
             'rata_1_bulan' => (int) $stok->rata_1_bulan,
@@ -163,6 +210,8 @@ class EditPesanan extends Page
             'status' => PesananBarang::STATUS_MASIH_DIPESAN,
             'keterangan' => '',
         ];
+
+        $this->items = PesananBarang::sortItemsByDistributor($this->items);
     }
 
     public function setStatusItem(int $index, string $status): void

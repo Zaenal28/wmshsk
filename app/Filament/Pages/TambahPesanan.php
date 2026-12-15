@@ -99,30 +99,72 @@ class TambahPesanan extends Page
         return ($namaBulan[$this->selectedMonth] ?? 'Bulan') . ' ' . $this->selectedYear;
     }
 
+    public function getItemsGroupedProperty(): Collection
+    {
+        $indexed = collect($this->items)->map(function ($item, $idx) {
+            $item['_index'] = $idx;
+            $item['distributor'] = ! empty($item['distributor']) && $item['distributor'] !== '-'
+                ? $item['distributor']
+                : 'Tanpa Distributor';
+
+            return $item;
+        });
+
+        return $indexed
+            ->groupBy('distributor')
+            ->sortBy(fn ($group, $dist) => PesananBarang::getDistributorSortKey($dist))
+            ->map(function (Collection $group, string $dist) {
+                $sorted = $group
+                    ->sortBy(fn ($it) => PerencanaanStok::getSortKeyNama($it['nama_barang'] ?? ''), SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values();
+                $kontak = $sorted->pluck('no_kontak_distributor')->filter()->first();
+
+                return (object) [
+                    'distributor' => $dist,
+                    'kontak' => $kontak,
+                    'items' => $sorted,
+                ];
+            })
+            ->values();
+    }
+
     public function getDaftarStokModalProperty(): Collection
     {
         $periode = $this->getPeriodeKey();
+        $lookup = PesananBarang::buildDistributorLookup();
 
         $records = PerencanaanStok::query()
             ->where('periode', $periode)
             ->where('tipe_periode', 'bulanan')
-            ->when(trim($this->searchModal) !== '', function ($q) {
-                $term = '%' . trim($this->searchModal) . '%';
-                $q->where(function ($sub) use ($term) {
-                    $sub->where('nama_barang', 'like', $term)
-                        ->orWhere('kategori', 'like', $term)
-                        ->orWhere('no_urut', 'like', $term);
-                });
-            })
-            ->orderBy('kategori', 'asc')
-            ->orderBy('nama_barang', 'asc')
-            ->get();
+            ->orderBy('id', 'asc')
+            ->get()
+            ->map(function (PerencanaanStok $r) use ($lookup) {
+                $info = PesananBarang::resolveDistributorInfo(
+                    $r->barang_id ? (int) $r->barang_id : null,
+                    (string) $r->nama_barang,
+                    $lookup
+                );
+                $r->distributor_name = $info['distributor'];
+                $r->distributor_kontak = $info['kontak'];
 
-        if ($this->filterModalStatus === 'pesan') {
-            return $records->filter(fn ($r) => strtolower($r->status_pesan_otomatis) === 'pesan')->values();
+                return $r;
+            });
+
+        if (trim($this->searchModal) !== '') {
+            $term = strtolower(trim($this->searchModal));
+            $records = $records->filter(fn ($r) => str_contains(strtolower((string) $r->nama_barang), $term)
+                || str_contains(strtolower((string) $r->kategori), $term)
+                || str_contains(strtolower((string) $r->no_urut), $term)
+                || str_contains(strtolower((string) $r->distributor_name), $term));
         }
 
-        return $records;
+        if ($this->filterModalStatus === 'pesan') {
+            $records = $records->filter(fn ($r) => strtolower($r->status_pesan_otomatis) === 'pesan');
+        }
+
+        return $records
+            ->sortBy(fn ($r) => PesananBarang::getDistributorSortKey($r->distributor_name) . '|' . PerencanaanStok::getSortKeyNama($r->nama_barang), SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     public function getJumlahStatusPesanProperty(): int
@@ -167,11 +209,18 @@ class TambahPesanan extends Page
             return;
         }
 
+        $distInfo = PesananBarang::resolveDistributorInfo(
+            $stok->barang_id ? (int) $stok->barang_id : null,
+            (string) $stok->nama_barang
+        );
+
         $this->items[] = [
             'perencanaan_stok_id' => $stok->id,
             'barang_id' => $stok->barang_id,
             'nama_barang' => $stok->nama_barang,
             'kategori' => $stok->kategori,
+            'distributor' => $distInfo['distributor'],
+            'no_kontak_distributor' => $distInfo['kontak'],
             'rata_3_bulan' => (int) $stok->rata_3_bulan,
             'rata_2_bulan' => (int) $stok->rata_2_bulan,
             'rata_1_bulan' => (int) $stok->rata_1_bulan,
@@ -179,11 +228,14 @@ class TambahPesanan extends Page
             'jumlah_pesan' => '',
             'keterangan' => '',
         ];
+
+        $this->items = PesananBarang::sortItemsByDistributor($this->items);
     }
 
     public function muatSemuaStatusPesan(): void
     {
         $periode = $this->getPeriodeKey();
+        $lookup = PesananBarang::buildDistributorLookup();
         $records = PerencanaanStok::query()
             ->where('periode', $periode)
             ->where('tipe_periode', 'bulanan')
@@ -207,11 +259,19 @@ class TambahPesanan extends Page
                 continue;
             }
 
+            $distInfo = PesananBarang::resolveDistributorInfo(
+                $stok->barang_id ? (int) $stok->barang_id : null,
+                (string) $stok->nama_barang,
+                $lookup
+            );
+
             $this->items[] = [
                 'perencanaan_stok_id' => $stok->id,
                 'barang_id' => $stok->barang_id,
                 'nama_barang' => $stok->nama_barang,
                 'kategori' => $stok->kategori,
+                'distributor' => $distInfo['distributor'],
+                'no_kontak_distributor' => $distInfo['kontak'],
                 'rata_3_bulan' => (int) $stok->rata_3_bulan,
                 'rata_2_bulan' => (int) $stok->rata_2_bulan,
                 'rata_1_bulan' => (int) $stok->rata_1_bulan,
@@ -221,6 +281,8 @@ class TambahPesanan extends Page
             ];
             $added++;
         }
+
+        $this->items = PesananBarang::sortItemsByDistributor($this->items);
 
         if ($added > 0) {
             Notification::make()
@@ -287,6 +349,7 @@ class TambahPesanan extends Page
             }
         }
 
+        $this->items = PesananBarang::sortItemsByDistributor($this->items);
         $periodeKey = $this->getPeriodeKey();
 
         DB::transaction(function () use ($periodeKey) {

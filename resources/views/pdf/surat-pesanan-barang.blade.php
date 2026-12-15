@@ -96,6 +96,14 @@
             font-size: 10.5px;
             vertical-align: middle;
         }
+        .distributor-row td {
+            background-color: #eef2f7;
+            font-weight: bold;
+            font-size: 10px;
+            text-align: left;
+            padding: 5px 7px;
+            text-transform: uppercase;
+        }
         .text-center { text-align: center; }
         .text-left { text-align: left; }
         .text-right { text-align: right; }
@@ -198,18 +206,33 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($data->items as $index => $item)
-                <tr>
-                    <td class="text-center">{{ $index + 1 }}</td>
-                    <td class="text-left font-bold">{{ $item->nama_barang }}</td>
-                    <td class="text-center">{{ $item->rata_3_bulan }}</td>
-                    <td class="text-center">{{ $item->rata_1_bulan }}</td>
-                    <td class="text-center">{{ $item->stok_saat_pesan }}</td>
-                    <td class="text-center font-bold">{{ $item->jumlah_pesan }}</td>
-                    <td class="text-center">{{ $item->tanggal_pesan ? $item->tanggal_pesan->format('d/m/Y') : '' }}</td>
-                    {{-- <td class="text-center">{{ $item->status }}</td> --}}
-                    <td class="text-left">{{ $item->keterangan ?: '-' }}</td>
+            @php
+                $groupedDistributors = $data->items_grouped_by_distributor;
+                $noUrut = 0;
+            @endphp
+            @forelse ($groupedDistributors as $group)
+                <tr class="distributor-row">
+                    <td colspan="8">
+                        DISTRIBUTOR: {{ strtoupper($group->distributor) }}
+                        @if (!empty($group->kontak))
+                            &nbsp;—&nbsp; {{ $group->kontak }}
+                        @endif
+                    </td>
                 </tr>
+                @foreach ($group->items as $item)
+                    @php $noUrut++; @endphp
+                    <tr>
+                        <td class="text-center">{{ $noUrut }}</td>
+                        <td class="text-left font-bold">{{ $item->nama_barang }}</td>
+                        <td class="text-center">{{ $item->rata_3_bulan }}</td>
+                        <td class="text-center">{{ $item->rata_1_bulan }}</td>
+                        <td class="text-center">{{ $item->stok_saat_pesan }}</td>
+                        <td class="text-center font-bold">{{ $item->jumlah_pesan }}</td>
+                        <td class="text-center">{{ $item->tanggal_pesan ? $item->tanggal_pesan->format('d/m/Y') : '' }}</td>
+                        {{-- <td class="text-center">{{ $item->status }}</td> --}}
+                        <td class="text-left">{{ $item->keterangan ?: '-' }}</td>
+                    </tr>
+                @endforeach
             @empty
                 <tr>
                     <td colspan="8" class="text-center">Tidak ada daftar barang pesanan</td>

@@ -88,7 +88,7 @@ Route::middleware(['web', 'auth'])->group(function () {
 
     Route::get('/admin/kelola-pesanan/{record}/pdf', function (int|string $record) {
         abort_unless(\App\Filament\Pages\KelolaPesanan::canAccess(), 403);
-        $data = PesananBarang::with('items')->findOrFail($record);
+        $data = PesananBarang::with('items.barang')->findOrFail($record);
         $safeFilename = 'Surat-Pesanan-' . str_replace(['/', '\\', ' '], '-', $data->no_pesanan) . '.pdf';
         $pdf = Pdf::loadView('pdf.surat-pesanan-barang', ['data' => $data])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);
