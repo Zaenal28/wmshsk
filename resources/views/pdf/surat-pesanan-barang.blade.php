@@ -211,14 +211,16 @@
                 $noUrut = 0;
             @endphp
             @forelse ($groupedDistributors as $group)
-                <tr class="distributor-row">
-                    <td colspan="8">
-                        DISTRIBUTOR: {{ strtoupper($group->distributor) }}
-                        @if (!empty($group->kontak))
-                            &nbsp;—&nbsp; {{ $group->kontak }}
-                        @endif
-                    </td>
-                </tr>
+                @if ($showDistributor ?? true)
+                    <tr class="distributor-row">
+                        <td colspan="8">
+                            DISTRIBUTOR: {{ strtoupper($group->distributor) }}
+                            @if (!empty($group->kontak))
+                                &nbsp;—&nbsp; {{ $group->kontak }}
+                            @endif
+                        </td>
+                    </tr>
+                @endif
                 @foreach ($group->items as $item)
                     @php $noUrut++; @endphp
                     <tr>

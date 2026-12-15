@@ -190,11 +190,20 @@
                                     </td>
                                     <td class="py-3.5 px-4 text-center">
                                         <div class="inline-flex items-center justify-center gap-2 flex-wrap">
-                                            <a href="{{ route('kelola-pesanan.pdf', ['record' => $row->id]) }}"
+                                            <a href="{{ route('kelola-pesanan.pdf', ['record' => $row->id, 'distributor' => 0]) }}"
                                                target="_blank"
-                                               class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-1.5 text-xs font-bold transition">
+                                               title="Cetak PDF 1: Tanpa nama distributor (barang tetap tersusun sesuai urutan distributor)"
+                                               class="inline-flex items-center gap-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1.5 text-xs font-bold transition">
                                                 <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
-                                                <span>Cetak PDF</span>
+                                                <span>Cetak PDF 1</span>
+                                            </a>
+
+                                            <a href="{{ route('kelola-pesanan.pdf', ['record' => $row->id, 'distributor' => 1]) }}"
+                                               target="_blank"
+                                               title="Cetak PDF 2: Dengan nama & kontak distributor"
+                                               class="inline-flex items-center gap-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 px-2.5 py-1.5 text-xs font-bold transition">
+                                                <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
+                                                <span>Cetak PDF 2</span>
                                             </a>
 
                                             <a href="{{ \App\Filament\Pages\EditPesanan::getUrl(['record' => $row->id]) }}"

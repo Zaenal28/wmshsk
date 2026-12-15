@@ -86,11 +86,16 @@ Route::middleware(['web', 'auth'])->group(function () {
         return $pdf->stream($safeFilename);
     })->name('permintaan-barang.pdf');
 
-    Route::get('/admin/kelola-pesanan/{record}/pdf', function (int|string $record) {
+    Route::get('/admin/kelola-pesanan/{record}/pdf', function (\Illuminate\Http\Request $request, int|string $record) {
         abort_unless(\App\Filament\Pages\KelolaPesanan::canAccess(), 403);
         $data = PesananBarang::with('items.barang')->findOrFail($record);
-        $safeFilename = 'Surat-Pesanan-' . str_replace(['/', '\\', ' '], '-', $data->no_pesanan) . '.pdf';
-        $pdf = Pdf::loadView('pdf.surat-pesanan-barang', ['data' => $data])->setPaper('a4', 'portrait');
+        $showDistributor = $request->boolean('distributor', true);
+        $suffix = $showDistributor ? '-Dengan-Distributor' : '-Tanpa-Distributor';
+        $safeFilename = 'Surat-Pesanan-' . str_replace(['/', '\\', ' '], '-', $data->no_pesanan) . $suffix . '.pdf';
+        $pdf = Pdf::loadView('pdf.surat-pesanan-barang', [
+            'data' => $data,
+            'showDistributor' => $showDistributor,
+        ])->setPaper('a4', 'portrait');
         return $pdf->stream($safeFilename);
     })->name('kelola-pesanan.pdf');
 

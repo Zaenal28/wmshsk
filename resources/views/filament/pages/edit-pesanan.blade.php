@@ -12,11 +12,20 @@
             </a>
 
             <div class="flex flex-wrap items-center gap-2">
-                <a href="{{ route('kelola-pesanan.pdf', ['record' => $recordId]) }}"
+                <a href="{{ route('kelola-pesanan.pdf', ['record' => $recordId, 'distributor' => 0]) }}"
                    target="_blank"
+                   title="Cetak PDF 1: Tanpa nama distributor (barang tetap urut distributor)"
                    class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3.5 py-1.5 text-xs shadow-sm transition">
                     <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
-                    <span>Cetak PDF</span>
+                    <span>Cetak PDF 1</span>
+                </a>
+
+                <a href="{{ route('kelola-pesanan.pdf', ['record' => $recordId, 'distributor' => 1]) }}"
+                   target="_blank"
+                   title="Cetak PDF 2: Dengan nama & kontak distributor"
+                   class="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold px-3.5 py-1.5 text-xs shadow-sm transition">
+                    <x-filament::icon icon="heroicon-m-printer" class="w-3.5 h-3.5" />
+                    <span>Cetak PDF 2</span>
                 </a>
 
                 <span class="text-xs font-bold text-slate-600 dark:text-slate-300">
