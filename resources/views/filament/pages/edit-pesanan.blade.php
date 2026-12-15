@@ -45,7 +45,7 @@
                 </div>
 
                 <div>
-                    <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Tanggal Pesan</label>
+                    <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Tanggal Pengajuan Pesanan</label>
                     <input type="date"
                            wire:model="tanggal_pesan"
                            class="w-full text-xs rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-2 px-3 focus:ring-blue-500" />
@@ -149,9 +149,19 @@
                                            class="w-full text-xs text-center font-bold rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
                                 </td>
                                 <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
-                                    <input type="date"
-                                           wire:model="items.{{ $idx }}.tanggal_pesan"
-                                           class="w-full text-[11px] rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
+                                    <div class="flex items-center gap-1">
+                                        <input type="date"
+                                               wire:model.live="items.{{ $idx }}.tanggal_pesan"
+                                               class="w-full text-[11px] rounded-lg border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-1.5 px-2 focus:ring-blue-500" />
+                                        @if (!empty($item['tanggal_pesan']))
+                                            <button type="button"
+                                                    wire:click="kosongkanTanggalPesanItem({{ $idx }})"
+                                                    title="Kosongkan tanggal pesan (belum di-ACC)"
+                                                    class="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-md bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 text-[10px] font-bold transition cursor-pointer">
+                                                ✕
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-2 px-2 border-r border-slate-200 dark:border-slate-800">
                                     <select wire:model.live="items.{{ $idx }}.status"

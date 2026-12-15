@@ -162,16 +162,18 @@
 
     <table class="meta-table">
         <tr>
-            <td style="width: 17%;">Tanggal Pesan</td>
-            <td style="width: 35%;">: {{ $data->tanggal_pesan ? $data->tanggal_pesan->format('d/m/Y') : '-' }}</td>
-            <td style="width: 16%;">Periode Stok</td>
-            <td style="width: 32%;">: {{ $data->periode_stok_label }}</td>
+            <td style="width: 24%;">Tanggal Pengajuan Pesanan</td>
+            <td style="width: 30%;">: {{ $data->tanggal_pesan ? $data->tanggal_pesan->format('d/m/Y') : '-' }}</td>
+            <td style="width: 15%;">Periode Stok</td>
+            <td style="width: 31%;">: {{ $data->periode_stok_label }}</td>
         </tr>
         <tr>
             <td>Gudang Pemesan</td>
-            <td>: GUDANG PUSAT</td>
+            <td colspan="3">: GUDANG PUSAT</td>
+            {{-- Disembunyikan sementara sesuai permintaan:
             <td>Status Pesanan</td>
             <td>: {{ strtoupper($data->status) }}</td>
+            --}}
         </tr>
         @if ($data->catatan)
             <tr>
@@ -184,15 +186,15 @@
     <table class="items-table">
         <thead>
             <tr>
-                <th style="width: 4%;">NO</th>
-                <th style="width: 26%;">NAMA BARANG</th>
-                <th style="width: 7%;">RATA 3 BLN</th>
-                <th style="width: 7%;">RATA 1 BLN</th>
-                <th style="width: 6%;">STOK</th>
+                <th style="width: 5%;">NO</th>
+                <th style="width: 30%;">NAMA BARANG</th>
+                <th style="width: 8%;">RATA 3 BLN</th>
+                <th style="width: 8%;">RATA 1 BLN</th>
+                <th style="width: 7%;">STOK</th>
                 <th style="width: 10%;">JUMLAH PESAN</th>
-                <th style="width: 11%;">TANGGAL PESAN</th>
-                <th style="width: 11%;">STATUS</th>
-                <th style="width: 18%;">KETERANGAN</th>
+                <th style="width: 12%;">TANGGAL PESAN</th>
+                {{-- Kolom STATUS disembunyikan sementara sesuai permintaan --}}
+                <th style="width: 20%;">KETERANGAN</th>
             </tr>
         </thead>
         <tbody>
@@ -204,13 +206,13 @@
                     <td class="text-center">{{ $item->rata_1_bulan }}</td>
                     <td class="text-center">{{ $item->stok_saat_pesan }}</td>
                     <td class="text-center font-bold">{{ $item->jumlah_pesan }}</td>
-                    <td class="text-center">&nbsp;</td>
-                    <td class="text-center">{{ $item->status }}</td>
+                    <td class="text-center">{{ $item->tanggal_pesan ? $item->tanggal_pesan->format('d/m/Y') : '' }}</td>
+                    {{-- <td class="text-center">{{ $item->status }}</td> --}}
                     <td class="text-left">{{ $item->keterangan ?: '-' }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="9" class="text-center">Tidak ada daftar barang pesanan</td>
+                    <td colspan="8" class="text-center">Tidak ada daftar barang pesanan</td>
                 </tr>
             @endforelse
         </tbody>

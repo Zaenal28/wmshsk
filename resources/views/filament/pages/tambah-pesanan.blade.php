@@ -31,7 +31,7 @@
                 </div>
 
                 <div>
-                    <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Tanggal Pesan <span class="text-rose-500">*</span></label>
+                    <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Tanggal Pengajuan Pesanan <span class="text-rose-500">*</span></label>
                     <input type="date"
                            wire:model.live="tanggal_pesan"
                            class="w-full text-xs rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-2 px-3 focus:ring-blue-500" />

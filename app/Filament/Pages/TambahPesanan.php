@@ -314,23 +314,17 @@ class TambahPesanan extends Page
                     'rata_1_bulan' => (int) ($item['rata_1_bulan'] ?? 0),
                     'stok_saat_pesan' => (int) ($item['stok_saat_pesan'] ?? 0),
                     'jumlah_pesan' => trim((string) $item['jumlah_pesan']),
-                    'tanggal_pesan' => $this->tanggal_pesan,
+                    // Kosongkan dulu saat pengajuan awal ke dokter; diisi nanti saat barang resmi dipesan di Update Pesanan
+                    'tanggal_pesan' => null,
                     'status' => PesananBarang::STATUS_MASIH_DIPESAN,
                     'keterangan' => $keterangan !== '' ? $keterangan : null,
                 ]);
-
-                // Sinkronkan tanggal pesan ke tabel Stok Gudang Pusat (PerencanaanStok)
-                if (! empty($item['perencanaan_stok_id'])) {
-                    PerencanaanStok::where('id', $item['perencanaan_stok_id'])->update([
-                        'tanggal_pesan' => $this->tanggal_pesan,
-                    ]);
-                }
             }
         });
 
         Notification::make()
-            ->title("Pesanan '{$this->no_pesanan}' berhasil dibuat!")
-            ->body(count($this->items) . ' barang masuk daftar Masih Dipesan dan Tanggal Pesan disinkronkan ke Stok Gudang Pusat.')
+            ->title("Pengajuan pesanan '{$this->no_pesanan}' berhasil dibuat!")
+            ->body(count($this->items) . ' barang tersimpan. Silakan Cetak PDF untuk pengajuan ke dokter, lalu isi Tanggal Pesan per barang di halaman Update Pesanan setelah disetujui.')
             ->success()
             ->send();
 

@@ -94,9 +94,8 @@ class EditBarang extends Page implements HasForms
 
                                 TextInput::make('no_kontak_distributor')
                                     ->label('No Kontak Distributor')
-                                    ->placeholder('Contoh: 0812-3456-7890')
-                                    ->tel()
-                                    ->maxLength(50),
+                                    ->placeholder('Contoh: Bu Lia (081328808786)')
+                                    ->maxLength(150),
                             ]),
 
                             Select::make('status_racikan')

@@ -69,7 +69,7 @@ class EditPesanan extends Page
                 'rata_1_bulan' => (int) $it->rata_1_bulan,
                 'stok_saat_pesan' => (int) $it->stok_saat_pesan,
                 'jumlah_pesan' => (string) $it->jumlah_pesan,
-                'tanggal_pesan' => $it->tanggal_pesan ? $it->tanggal_pesan->format('Y-m-d') : $this->tanggal_pesan,
+                'tanggal_pesan' => $it->tanggal_pesan ? $it->tanggal_pesan->format('Y-m-d') : '',
                 'status' => $it->status ?: PesananBarang::STATUS_MASIH_DIPESAN,
                 'keterangan' => (string) ($it->keterangan ?? ''),
             ];
@@ -159,7 +159,7 @@ class EditPesanan extends Page
             'rata_1_bulan' => (int) $stok->rata_1_bulan,
             'stok_saat_pesan' => (int) $stok->stok_akhir,
             'jumlah_pesan' => '',
-            'tanggal_pesan' => $this->tanggal_pesan,
+            'tanggal_pesan' => '',
             'status' => PesananBarang::STATUS_MASIH_DIPESAN,
             'keterangan' => '',
         ];
@@ -180,6 +180,20 @@ class EditPesanan extends Page
     {
         foreach ($this->items as $idx => $item) {
             $this->items[$idx]['status'] = PesananBarang::STATUS_SELESAI;
+        }
+    }
+
+    public function kosongkanTanggalPesanItem(int $index): void
+    {
+        if (isset($this->items[$index])) {
+            $this->items[$index]['tanggal_pesan'] = '';
+        }
+    }
+
+    public function kosongkanSemuaTanggalPesan(): void
+    {
+        foreach ($this->items as $idx => $item) {
+            $this->items[$idx]['tanggal_pesan'] = '';
         }
     }
 
@@ -229,7 +243,7 @@ class EditPesanan extends Page
                     : PesananBarang::STATUS_MASIH_DIPESAN;
 
                 $keterangan = trim((string) ($item['keterangan'] ?? ''));
-                $tglPesanItem = ! empty($item['tanggal_pesan']) ? $item['tanggal_pesan'] : $this->tanggal_pesan;
+                $tglPesanItem = ! empty($item['tanggal_pesan']) ? $item['tanggal_pesan'] : null;
 
                 if (! empty($item['id'])) {
                     $existingItem = PesananBarangItem::where('pesanan_barang_id', $pesanan->id)
