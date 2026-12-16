@@ -55,6 +55,11 @@ class EditPesanan extends Page
         $this->tanggal_pesan = $pesanan->tanggal_pesan ? $pesanan->tanggal_pesan->format('Y-m-d') : now()->format('Y-m-d');
         $this->periode_stok = (string) ($pesanan->periode_stok ?: now()->format('Y-m'));
         $this->periode_stok_label = $pesanan->periode_stok_label;
+
+        if ($this->periode_stok >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $this->periode_stok);
+        }
+
         $this->pic = (string) ($pesanan->pic ?? '');
         $this->catatan = (string) ($pesanan->catatan ?? '');
 
@@ -136,6 +141,9 @@ class EditPesanan extends Page
     public function getDaftarStokModalProperty(): Collection
     {
         $periode = $this->periode_stok ?: now()->format('Y-m');
+        if ($periode >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
+        }
 
         $records = PerencanaanStok::query()
             ->where('periode', $periode)

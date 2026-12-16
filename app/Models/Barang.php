@@ -319,7 +319,7 @@ class Barang extends Model
 
                 // Update status_pesan otomatis jika tidak dikunci manual
                 if (! $perencanaan->is_manual_pesan && $perencanaan->status_pesan !== 'Discontinue') {
-                    $updateData['status_pesan'] = ($newStokAkhir < (int) $perencanaan->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                    $updateData['status_pesan'] = $perencanaan->hitungStatusPesanOtomatis($newStokAkhir);
                 }
 
                 // Update expired_2 di Stok Gudang Pusat jika batch baru memiliki expired berbeda dari expired_1
@@ -333,6 +333,11 @@ class Barang extends Model
                 }
 
                 $perencanaan->update($updateData);
+            }
+
+            // Sinkronkan stok_akhir, stok_belum_racik, stok_sudah_racik, dan status_pesan otomatis dari Kelola Barang Gudang Pusat
+            if ($this->isGudangPusat()) {
+                PerencanaanStok::syncStokFromKelolaBarang($standardName);
             }
 
             // Juga perbarui expired_2 pada periode mendatang jika expired baru berbeda dari expired_1
@@ -412,11 +417,23 @@ class Barang extends Model
         };
     }
 
+    public function isGudangPusat(): bool
+    {
+        $cabang = trim((string) $this->cabang);
+
+        return $cabang === '' || strcasecmp($cabang, 'Gudang Pusat') === 0;
+    }
+
     protected static function booted(): void
     {
-        // Otomatis sinkronkan ke Perencanaan Stok saat barang baru ditambahkan
+        // Otomatis sinkronkan ke Perencanaan Stok saat barang baru Gudang Pusat ditambahkan
         static::created(function (Barang $barang) {
+            if (! $barang->isGudangPusat()) {
+                return;
+            }
+
             $standardName = PerencanaanStok::standardizeProductName($barang->nama_barang);
+            $standardKategori = PerencanaanStok::standardizeKategori($barang->kategori, 'Lain-lain');
             $currentPeriode = date('Y-m');
 
             // Ambil periode berjalan dan periode mendatang yang ada di database
@@ -430,7 +447,7 @@ class Barang extends Model
             }
 
             foreach ($periodes as $p) {
-                PerencanaanStok::updateOrCreate(
+                PerencanaanStok::firstOrCreate(
                     [
                         'periode' => $p,
                         'tipe_periode' => 'bulanan',
@@ -439,7 +456,7 @@ class Barang extends Model
                     [
                         'barang_id' => $barang->id,
                         'no_urut' => (string) $barang->no,
-                        'kategori' => $barang->kategori ?: 'Lain-lain',
+                        'kategori' => $standardKategori,
                         'stok_awal' => (int) $barang->jumlah,
                         'stok_akhir' => (int) $barang->jumlah,
                         'expired_1' => $barang->tanggal_expired ? Carbon::parse($barang->tanggal_expired)->format('n/Y') : null,
@@ -449,42 +466,69 @@ class Barang extends Model
                     ]
                 );
             }
+
+            // Hitung ulang total stok (termasuk Belum Diracik + Sudah Diracik) & status_pesan otomatis
+            PerencanaanStok::syncStokFromKelolaBarang($standardName);
         });
 
-        // Otomatis perbarui Perencanaan Stok saat barang diedit di Kelola Barang
+        // Otomatis perbarui Perencanaan Stok saat barang Gudang Pusat diedit di Kelola Barang
         static::updated(function (Barang $barang) {
+            if (! $barang->isGudangPusat()) {
+                return;
+            }
+
             $oldName = $barang->getOriginal('nama_barang');
             $standardOldName = $oldName ? PerencanaanStok::standardizeProductName($oldName) : null;
             $standardNewName = PerencanaanStok::standardizeProductName($barang->nama_barang);
+            $standardKategori = PerencanaanStok::standardizeKategori($barang->kategori, 'Lain-lain');
 
-            // Cari semua perencanaan_stoks yang terkait dengan barang ini
-            $query = PerencanaanStok::where('barang_id', $barang->id);
-            if ($standardOldName) {
-                $query->orWhere('nama_barang', $oldName)
-                      ->orWhere('nama_barang', $standardOldName);
+            // Perbarui metadata (nama, kategori, no_urut) jika berubah
+            if ($barang->wasChanged(['nama_barang', 'kategori', 'no'])) {
+                $query = PerencanaanStok::where('barang_id', $barang->id);
+                if ($standardOldName) {
+                    $query->orWhere('nama_barang', $oldName)
+                          ->orWhere('nama_barang', $standardOldName);
+                }
+
+                $query->update([
+                    'nama_barang' => $standardNewName,
+                    'kategori' => $standardKategori,
+                    'no_urut' => (string) $barang->no,
+                ]);
             }
 
-            $query->update([
-                'barang_id' => $barang->id,
-                'nama_barang' => $standardNewName,
-                'kategori' => $barang->kategori ?: 'Lain-lain',
-                'no_urut' => (string) $barang->no,
-            ]);
-
             // Jika tanggal expired diubah, perbarui expired_1 di periode berjalan & masa depan
-            if ($barang->isDirty('tanggal_expired') && $barang->tanggal_expired) {
+            if ($barang->wasChanged('tanggal_expired') && $barang->tanggal_expired) {
                 $formattedExp = Carbon::parse($barang->tanggal_expired)->format('n/Y');
-                PerencanaanStok::where('barang_id', $barang->id)
+                PerencanaanStok::where(function ($q) use ($barang, $standardNewName) {
+                    $q->where('barang_id', $barang->id)
+                      ->orWhere('nama_barang', $standardNewName);
+                })
                     ->where('periode', '>=', date('Y-m'))
                     ->update(['expired_1' => $formattedExp]);
+            }
+
+            // Pastikan stok_akhir, stok_belum_racik, stok_sudah_racik, dan status_pesan selalu sinkron dengan Kelola Barang
+            PerencanaanStok::syncStokFromKelolaBarang($standardNewName);
+            if ($standardOldName && strcasecmp($standardOldName, $standardNewName) !== 0) {
+                PerencanaanStok::syncStokFromKelolaBarang($standardOldName);
             }
         });
 
         // Hapus dari periode aktif & masa depan jika benar-benar tidak ada lagi baris lain dengan nama sama di Gudang Pusat
         static::deleted(function (Barang $barang) {
+            if (! $barang->isGudangPusat()) {
+                return;
+            }
+
             $standardName = PerencanaanStok::standardizeProductName($barang->nama_barang);
 
             $sibling = static::where('id', '!=', $barang->id)
+                ->where(function ($q) {
+                    $q->where('cabang', 'Gudang Pusat')
+                        ->orWhereNull('cabang')
+                        ->orWhere('cabang', '');
+                })
                 ->where(function ($q) use ($barang, $standardName) {
                     $q->where('nama_barang', $barang->nama_barang)
                         ->orWhere('nama_barang', $standardName);
@@ -495,6 +539,8 @@ class Barang extends Model
                 PerencanaanStok::where('barang_id', $barang->id)
                     ->where('periode', '>=', date('Y-m'))
                     ->update(['barang_id' => $sibling->id]);
+
+                PerencanaanStok::syncStokFromKelolaBarang($standardName);
                 return;
             }
 

@@ -207,9 +207,10 @@ class KelolaPesanan extends Page
 
         $filename = 'Barang-Sudah-Dipesan-Belum-Datang-' . now()->format('Y-m-d') . '.xls';
 
-        return response($content, 200, [
+        return response()->streamDownload(function () use ($content) {
+            echo $content;
+        }, $filename, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'max-age=0',
         ]);
     }

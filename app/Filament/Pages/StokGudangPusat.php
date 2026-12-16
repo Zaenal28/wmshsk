@@ -47,6 +47,7 @@ class StokGudangPusat extends Page
     public ?string $editTanggalPesan = null;
     public ?int $editStokPabrik = null;
     public ?string $editStatusPesan = 'Tidak';
+    public bool $editUsesRata3 = false;
     public ?string $editExpired1 = '';
     public ?string $editExpired2 = '';
     public ?string $editCatatan = '';
@@ -99,6 +100,9 @@ class StokGudangPusat extends Page
 
         if ($count === 0) {
             $this->sinkronkanDariWms(silent: true);
+        } elseif ($periode >= now()->format('Y-m')) {
+            // Pastikan stok_akhir, stok_belum_racik, stok_sudah_racik, dan status_pesan otomatis selalu sinkron dengan Kelola Barang Gudang Pusat
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
         }
 
         $query = PerencanaanStok::query()
@@ -123,39 +127,6 @@ class StokGudangPusat extends Page
         }
 
         $items = $query->orderBy('id', 'asc')->get();
-
-        // Untuk periode berjalan / mendatang, sinkronkan tampilan live kolom Belum Racik & Sudah Racik langsung dari Kelola Barang Gudang Pusat
-        if ($periode >= now()->format('Y-m')) {
-            $racikBarangs = Barang::query()
-                ->where(function ($q) {
-                    $q->where('cabang', 'Gudang Pusat')
-                        ->orWhereNull('cabang')
-                        ->orWhere('cabang', '');
-                })
-                ->whereIn('status_racikan', ['Belum Diracik', 'Sudah Diracik'])
-                ->get(['nama_barang', 'status_racikan', 'jumlah']);
-
-            $splitMap = [];
-            foreach ($racikBarangs as $rb) {
-                $k = strtolower(PerencanaanStok::standardizeProductName((string) $rb->nama_barang));
-                if (! isset($splitMap[$k])) {
-                    $splitMap[$k] = ['belum' => 0, 'sudah' => 0];
-                }
-                if ($rb->status_racikan === 'Belum Diracik') {
-                    $splitMap[$k]['belum'] += (int) $rb->jumlah;
-                } elseif ($rb->status_racikan === 'Sudah Diracik') {
-                    $splitMap[$k]['sudah'] += (int) $rb->jumlah;
-                }
-            }
-
-            foreach ($items as $it) {
-                $k = strtolower(PerencanaanStok::standardizeProductName((string) $it->nama_barang));
-                if (isset($splitMap[$k])) {
-                    $it->stok_belum_racik = $splitMap[$k]['belum'];
-                    $it->stok_sudah_racik = $splitMap[$k]['sudah'];
-                }
-            }
-        }
 
         // Kelompokkan per kategori terurut baku & susun item A-Z (mengabaikan awalan "HSK Secret ")
         return $items
@@ -201,7 +172,15 @@ class StokGudangPusat extends Page
             ->get()
             ->keyBy('nama_barang');
 
-        $allBarangs = Barang::all()->keyBy('nama_barang');
+        $allBarangs = Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->orderByRaw("CASE WHEN status_racikan = 'Sudah Diracik' THEN 4 WHEN status_racikan = 'Non Racikan' THEN 3 WHEN status_racikan = 'Bahan Racik' THEN 2 ELSE 1 END ASC")
+            ->get()
+            ->keyBy(fn ($b) => PerencanaanStok::standardizeProductName((string) $b->nama_barang));
 
         // Gabungkan semua nama produk unik dan standarkan
         $allProductNames = $prevRecords->keys()
@@ -340,8 +319,10 @@ class StokGudangPusat extends Page
                 $statusPesan = 'Discontinue';
                 $isManualPesan = true;
             } else {
-                // Rumus Spreadsheet: =IF(stok_akhir < rata_1_bulan; "Pesan"; "Tidak")
-                $statusPesan = ((int) $stokAkhir < (int) $rata1) ? 'Pesan' : 'Tidak';
+                // Khusus distributor PT. Genero Pharmaceuticals: =IF(stok_akhir < rata_3_bulan; "Pesan"; "Tidak")
+                // Distributor lainnya:                           =IF(stok_akhir < rata_1_bulan; "Pesan"; "Tidak")
+                $batasPesan = PerencanaanStok::isDistributorGenero($barang?->supplier) ? (int) $rata3 : (int) $rata1;
+                $statusPesan = ((int) $stokAkhir < $batasPesan) ? 'Pesan' : 'Tidak';
             }
 
             $kategori = PerencanaanStok::standardizeKategori(
@@ -392,6 +373,12 @@ class StokGudangPusat extends Page
             );
 
             $syncedCount++;
+        }
+
+        // Untuk periode berjalan / mendatang, pastikan stok_akhir, stok_belum_racik, stok_sudah_racik,
+        // dan status_pesan selalu sinkron dengan master Kelola Barang (Gudang Pusat)
+        if ($periode >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
         }
 
         if (!$silent) {
@@ -558,6 +545,7 @@ class StokGudangPusat extends Page
         $this->editKategori = $record->kategori;
         $this->editTanggalPesan = $record->tanggal_pesan ? $record->tanggal_pesan->format('Y-m-d') : null;
         $this->editStokPabrik = $record->stok_pabrik;
+        $this->editUsesRata3 = $record->usesRata3BulanRule();
 
         // Jika tidak diset manual dan bukan Discontinue, gunakan opsi Otomatis
         if (!$record->is_manual_pesan && $record->status_pesan !== 'Discontinue') {
@@ -590,7 +578,7 @@ class StokGudangPusat extends Page
 
             if ($this->editStatusPesan === 'Otomatis') {
                 $isManual = false;
-                $statusPesan = ((int) $record->stok_akhir < (int) $record->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                $statusPesan = $record->hitungStatusPesanOtomatis();
             } elseif ($this->editStatusPesan === 'Discontinue') {
                 $isManual = true;
                 $statusPesan = 'Discontinue';
@@ -602,7 +590,7 @@ class StokGudangPusat extends Page
                 $statusPesan = 'Tidak';
             } else {
                 $isManual = false;
-                $statusPesan = ((int) $record->stok_akhir < (int) $record->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                $statusPesan = $record->hitungStatusPesanOtomatis();
             }
 
             $normalizedKat = PerencanaanStok::standardizeKategori($this->editKategori, 'Lain-lain');
@@ -641,7 +629,7 @@ class StokGudangPusat extends Page
             $isManual = ($status !== 'Otomatis');
             $finalStatus = $status;
             if ($status === 'Otomatis') {
-                $finalStatus = ((int) $record->stok_akhir < (int) $record->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                $finalStatus = $record->hitungStatusPesanOtomatis();
             }
             $record->update([
                 'status_pesan' => $finalStatus,
@@ -668,9 +656,10 @@ class StokGudangPusat extends Page
 
         $filename = 'Stok-Gudang-Pusat-' . str_replace(' ', '-', $this->periode_label) . '.xls';
 
-        return response($content, 200, [
+        return response()->streamDownload(function () use ($content) {
+            echo $content;
+        }, $filename, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'max-age=0',
         ]);
     }

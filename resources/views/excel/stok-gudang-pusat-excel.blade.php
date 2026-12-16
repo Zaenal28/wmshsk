@@ -115,7 +115,7 @@
                         <td class="font-bold">{{ $item->stok_akhir ?: 0 }}</td>
                         <td style="{{ $item->selisih_3_bulan < 0 ? 'color: red;' : '' }}">{{ $item->selisih_3_bulan }}</td>
                         <td style="{{ $item->selisih_2_bulan < 0 ? 'color: red;' : '' }}">{{ $item->selisih_2_bulan }}</td>
-                        <td class="{{ $classPesan }}">{{ $item->status_pesan }}</td>
+                        <td class="{{ $classPesan }}">{{ $item->status_pesan_otomatis }}</td>
                         <td>{{ $item->tanggal_pesan ? $item->tanggal_pesan->format('d/m') : '' }}</td>
                         <td>{{ $item->stok_pabrik ?: '' }}</td>
                         <td>{{ $item->expired_1 ?: '' }}</td>

@@ -5,9 +5,11 @@ namespace App\Filament\Pages;
 use App\Models\AturanRacikan;
 use App\Models\AturanRacikanBahan;
 use App\Models\Barang;
+use App\Models\PerencanaanStok;
 use App\Models\Racikan;
 use App\Models\RacikanBahan;
 use App\Models\RacikanItem;
+use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Collection;
@@ -602,6 +604,59 @@ class KelolaRacikan extends Page
                     }
                 }
 
+                // 4. Sinkronkan stok hasil racikan & bahan racikan ke Stok Gudang Pusat (perencanaan_stoks)
+                $racikanPeriode = Carbon::parse($racikan->tanggal_racik)->format('Y-m');
+                $affectedNames = [];
+
+                foreach ($this->keranjangProduk as $prod) {
+                    if (! empty($prod['nama_produk'])) {
+                        $affectedNames[] = (string) $prod['nama_produk'];
+                    }
+                }
+
+                $savedBahans = RacikanBahan::where('racikan_id', $racikan->id)->get();
+                foreach ($savedBahans as $rb) {
+                    $affectedNames[] = (string) $rb->nama_bahan;
+
+                    // Catat mutasi keluar_racik pada periode berjalan untuk bahan yang stok utuhnya berkurang
+                    if ((int) $rb->stok_utuh_dikurangi > 0) {
+                        $stdBahan = \App\Models\PerencanaanStok::standardizeProductName((string) $rb->nama_bahan);
+                        $psBahan = \App\Models\PerencanaanStok::where('periode', $racikanPeriode)
+                            ->where('tipe_periode', 'bulanan')
+                            ->where(function ($q) use ($rb, $stdBahan) {
+                                if ($rb->bahan_barang_id) {
+                                    $q->where('barang_id', $rb->bahan_barang_id)
+                                        ->orWhere('nama_barang', $rb->nama_bahan)
+                                        ->orWhere('nama_barang', $stdBahan);
+                                } else {
+                                    $q->where('nama_barang', $rb->nama_bahan)
+                                        ->orWhere('nama_barang', $stdBahan);
+                                }
+                            })
+                            ->first();
+
+                        if ($psBahan) {
+                            $newKeluarRacik = (int) $psBahan->keluar_racik + (int) $rb->stok_utuh_dikurangi;
+                            $newTotalKeluar = (int) $psBahan->keluar_ibu
+                                + (int) $psBahan->keluar_ap
+                                + (int) $psBahan->keluar_rf
+                                + (int) $psBahan->keluar_mp
+                                + (int) $psBahan->keluar_pwk
+                                + (int) $psBahan->keluar_bdg
+                                + $newKeluarRacik;
+
+                            $psBahan->update([
+                                'keluar_racik' => $newKeluarRacik,
+                                'total_keluar' => $newTotalKeluar,
+                            ]);
+                        }
+                    }
+                }
+
+                foreach (array_unique(array_filter($affectedNames)) as $namaSync) {
+                    \App\Models\PerencanaanStok::syncStokFromKelolaBarang($namaSync);
+                }
+
                 return $racikan;
             });
         } catch (\Throwable $e) {
@@ -899,15 +954,22 @@ class KelolaRacikan extends Page
 
         if ($racikan) {
             DB::transaction(function () use ($racikan) {
+                $racikanPeriode = $racikan->tanggal_racik ? Carbon::parse($racikan->tanggal_racik)->format('Y-m') : now()->format('Y-m');
+                $affectedNames = [];
+
                 // 1. Rollback stok hasil racikan & stok dasar Belum Diracik
                 if ($racikan->items->isNotEmpty()) {
                     foreach ($racikan->items as $it) {
+                        if (! empty($it->nama_barang)) {
+                            $affectedNames[] = (string) $it->nama_barang;
+                        }
                         if ($it->barang_asal_id) {
                             Barang::whereKey($it->barang_asal_id)->increment('jumlah', (int) $it->jumlah_racik);
                         }
                         if ($it->barang_hasil_id) {
                             $brg = Barang::whereKey($it->barang_hasil_id)->lockForUpdate()->first();
                             if ($brg) {
+                                $affectedNames[] = (string) $brg->nama_barang;
                                 $brg->update(['jumlah' => max(0, (int) $brg->jumlah - (int) $it->jumlah_racik)]);
                             }
                         }
@@ -920,6 +982,7 @@ class KelolaRacikan extends Page
                     if ($racikan->barang_hasil_id) {
                         $brg = Barang::whereKey($racikan->barang_hasil_id)->lockForUpdate()->first();
                         if ($brg) {
+                            $affectedNames[] = (string) $brg->nama_barang;
                             $brg->update(['jumlah' => max(0, (int) $brg->jumlah - (int) $racikan->jumlah_racik)]);
                         }
                     }
@@ -927,9 +990,13 @@ class KelolaRacikan extends Page
 
                 // 2. Rollback stok bahan racikan (termasuk pengembalian sisa eceran tetes/gram secara eksak)
                 foreach ($racikan->bahans as $b) {
+                    if (! empty($b->nama_bahan)) {
+                        $affectedNames[] = (string) $b->nama_bahan;
+                    }
                     if ($b->bahan_barang_id) {
                         $bahanBrg = Barang::whereKey($b->bahan_barang_id)->lockForUpdate()->first();
                         if ($bahanBrg) {
+                            $affectedNames[] = (string) $bahanBrg->nama_barang;
                             $bahanBrg->kembalikanPemakaianBahan(
                                 (int) $b->jumlah_pakai,
                                 (string) $b->satuan,
@@ -937,9 +1004,48 @@ class KelolaRacikan extends Page
                             );
                         }
                     }
+
+                    // Rollback keluar_racik pada PerencanaanStok periode racikan
+                    if ((int) $b->stok_utuh_dikurangi > 0) {
+                        $stdBahan = \App\Models\PerencanaanStok::standardizeProductName((string) $b->nama_bahan);
+                        $psBahan = \App\Models\PerencanaanStok::where('periode', $racikanPeriode)
+                            ->where('tipe_periode', 'bulanan')
+                            ->where(function ($q) use ($b, $stdBahan) {
+                                if ($b->bahan_barang_id) {
+                                    $q->where('barang_id', $b->bahan_barang_id)
+                                        ->orWhere('nama_barang', $b->nama_bahan)
+                                        ->orWhere('nama_barang', $stdBahan);
+                                } else {
+                                    $q->where('nama_barang', $b->nama_bahan)
+                                        ->orWhere('nama_barang', $stdBahan);
+                                }
+                            })
+                            ->first();
+
+                        if ($psBahan) {
+                            $newKeluarRacik = max(0, (int) $psBahan->keluar_racik - (int) $b->stok_utuh_dikurangi);
+                            $newTotalKeluar = (int) $psBahan->keluar_ibu
+                                + (int) $psBahan->keluar_ap
+                                + (int) $psBahan->keluar_rf
+                                + (int) $psBahan->keluar_mp
+                                + (int) $psBahan->keluar_pwk
+                                + (int) $psBahan->keluar_bdg
+                                + $newKeluarRacik;
+
+                            $psBahan->update([
+                                'keluar_racik' => $newKeluarRacik,
+                                'total_keluar' => $newTotalKeluar,
+                            ]);
+                        }
+                    }
                 }
 
                 $racikan->delete();
+
+                // 3. Sinkronkan ulang Stok Gudang Pusat setelah rollback
+                foreach (array_unique(array_filter($affectedNames)) as $namaSync) {
+                    \App\Models\PerencanaanStok::syncStokFromKelolaBarang($namaSync);
+                }
             });
 
             if ($this->lastSavedRacikanId === $id) {

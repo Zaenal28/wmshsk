@@ -165,9 +165,250 @@ class PerencanaanStok extends Model
         return strtolower($base !== '' ? $base : $clean);
     }
 
+    protected static ?array $generoLookupCache = null;
+
+    public static function clearGeneroCache(): void
+    {
+        static::$generoLookupCache = null;
+    }
+
+    public static function isDistributorGenero(?string $supplier): bool
+    {
+        $s = strtolower(trim((string) $supplier));
+
+        return $s !== '' && str_contains($s, 'genero');
+    }
+
+    /**
+     * Peta cache produk (by barang_id dan nama terstandar lowercase) yang distributornya PT. Genero Pharmaceuticals.
+     */
+    protected static function getGeneroProductLookup(): array
+    {
+        if (static::$generoLookupCache === null) {
+            $byId = [];
+            $byName = [];
+
+            $rows = Barang::query()
+                ->where(function ($q) {
+                    $q->where('cabang', 'Gudang Pusat')
+                        ->orWhereNull('cabang')
+                        ->orWhere('cabang', '');
+                })
+                ->where('supplier', 'like', '%genero%')
+                ->get(['id', 'nama_barang', 'supplier']);
+
+            foreach ($rows as $b) {
+                $byId[(int) $b->id] = true;
+                $byName[strtolower(static::standardizeProductName((string) $b->nama_barang))] = true;
+                $byName[strtolower(trim((string) $b->nama_barang))] = true;
+            }
+
+            static::$generoLookupCache = [
+                'by_id' => $byId,
+                'by_name' => $byName,
+            ];
+        }
+
+        return static::$generoLookupCache;
+    }
+
+    /**
+     * Cek apakah produk ini milik distributor PT. Genero Pharmaceuticals
+     * (khusus PT. Genero Pharmaceuticals, rumus Pesan menggunakan stok_akhir < rata_3_bulan).
+     */
+    public function usesRata3BulanRule(): bool
+    {
+        $lookup = static::getGeneroProductLookup();
+
+        if ($this->barang_id && isset($lookup['by_id'][(int) $this->barang_id])) {
+            return true;
+        }
+
+        $stdKey = strtolower(static::standardizeProductName((string) $this->nama_barang));
+
+        return isset($lookup['by_name'][$stdKey]) || isset($lookup['by_name'][strtolower(trim((string) $this->nama_barang))]);
+    }
+
+    /**
+     * Hitung status pesan otomatis berdasarkan aturan distributor:
+     * - Distributor PT. Genero Pharmaceuticals: =IF(stok_akhir < rata_3_bulan; "Pesan"; "Tidak")
+     * - Distributor lainnya:                    =IF(stok_akhir < rata_1_bulan; "Pesan"; "Tidak")
+     */
+    public function hitungStatusPesanOtomatis(?int $stokAkhir = null, ?int $rata1 = null, ?int $rata3 = null): string
+    {
+        $stok = $stokAkhir ?? (int) $this->stok_akhir;
+        $batas = $this->usesRata3BulanRule()
+            ? ($rata3 ?? (int) $this->rata_3_bulan)
+            : ($rata1 ?? (int) $this->rata_1_bulan);
+
+        return ($stok < $batas) ? 'Pesan' : 'Tidak';
+    }
+
     public function barang(): BelongsTo
     {
         return $this->belongsTo(Barang::class, 'barang_id');
+    }
+
+    /**
+     * Sinkronkan stok_akhir, stok_belum_racik, stok_sudah_racik, barang_id, dan status_pesan otomatis
+     * pada tabel perencanaan_stoks langsung dari master Kelola Barang (Gudang Pusat).
+     *
+     * Hanya menyentuh periode berjalan & mendatang (>= bulan saat ini) agar histori bulan lalu tetap utuh.
+     * Hanya mengeksekusi UPDATE jika ada nilai yang benar-benar berubah sehingga aman & sangat cepat dipanggil live.
+     *
+     * @param  string|null  $namaBarang  Jika diisi, hanya sinkronkan 1 produk tersebut (nama mentah atau standar).
+     * @param  string|null  $periode     Format YYYY-MM. Jika null, sinkronkan semua periode >= bulan berjalan yang sudah ada.
+     * @return int Jumlah baris perencanaan_stoks yang diperbarui.
+     */
+    public static function syncStokFromKelolaBarang(?string $namaBarang = null, ?string $periode = null): int
+    {
+        static::clearGeneroCache();
+        $currentPeriode = now()->format('Y-m');
+
+        if ($periode !== null) {
+            // Jangan menimpa data historis bulan-bulan sebelumnya dengan stok live saat ini
+            if ($periode < $currentPeriode) {
+                return 0;
+            }
+            $targetPeriodes = [$periode];
+        } else {
+            $targetPeriodes = static::query()
+                ->where('tipe_periode', 'bulanan')
+                ->where('periode', '>=', $currentPeriode)
+                ->distinct()
+                ->pluck('periode')
+                ->all();
+
+            if (empty($targetPeriodes)) {
+                return 0;
+            }
+        }
+
+        $targetStdKey = null;
+        if ($namaBarang !== null && trim($namaBarang) !== '') {
+            $targetStdKey = strtolower(static::standardizeProductName($namaBarang));
+        }
+
+        // 1. Ambil seluruh stok master Barang milik Gudang Pusat
+        $gudangBarangs = Barang::query()
+            ->where(function ($q) {
+                $q->where('cabang', 'Gudang Pusat')
+                    ->orWhereNull('cabang')
+                    ->orWhere('cabang', '');
+            })
+            ->get(['id', 'no', 'nama_barang', 'kategori', 'status_racikan', 'jumlah', 'tanggal_expired']);
+
+        $statusPriority = [
+            'Sudah Diracik' => 4,
+            'Non Racikan' => 3,
+            'Bahan Racik' => 2,
+            'Belum Diracik' => 1,
+        ];
+
+        $stockMap = [];
+        foreach ($gudangBarangs as $b) {
+            $stdName = static::standardizeProductName((string) $b->nama_barang);
+            $key = strtolower($stdName);
+
+            if ($targetStdKey !== null && $key !== $targetStdKey) {
+                continue;
+            }
+
+            $status = (string) ($b->status_racikan ?: 'Non Racikan');
+            $prio = $statusPriority[$status] ?? 0;
+
+            if (! isset($stockMap[$key])) {
+                $stockMap[$key] = [
+                    'total_stok' => 0,
+                    'has_racik_split' => false,
+                    'stok_belum_racik' => 0,
+                    'stok_sudah_racik' => 0,
+                    'primary_barang_id' => $b->id,
+                    'primary_prio' => $prio,
+                    'no_urut' => (string) $b->no,
+                    'kategori' => static::standardizeKategori($b->kategori, 'Lain-lain'),
+                ];
+            }
+
+            $stockMap[$key]['total_stok'] += (int) $b->jumlah;
+
+            if ($status === 'Belum Diracik') {
+                $stockMap[$key]['has_racik_split'] = true;
+                $stockMap[$key]['stok_belum_racik'] += (int) $b->jumlah;
+            } elseif ($status === 'Sudah Diracik') {
+                $stockMap[$key]['has_racik_split'] = true;
+                $stockMap[$key]['stok_sudah_racik'] += (int) $b->jumlah;
+            }
+
+            if ($prio > $stockMap[$key]['primary_prio']) {
+                $stockMap[$key]['primary_prio'] = $prio;
+                $stockMap[$key]['primary_barang_id'] = $b->id;
+                $stockMap[$key]['no_urut'] = (string) $b->no;
+                $stockMap[$key]['kategori'] = static::standardizeKategori($b->kategori, 'Lain-lain');
+            }
+        }
+
+        if (empty($stockMap)) {
+            return 0;
+        }
+
+        // 2. Ambil baris PerencanaanStok untuk periode target
+        $rows = static::query()
+            ->where('tipe_periode', 'bulanan')
+            ->whereIn('periode', $targetPeriodes)
+            ->get();
+
+        $updatedCount = 0;
+
+        foreach ($rows as $ps) {
+            $key = strtolower(static::standardizeProductName((string) $ps->nama_barang));
+            if ($targetStdKey !== null && $key !== $targetStdKey) {
+                continue;
+            }
+            if (! isset($stockMap[$key])) {
+                continue;
+            }
+
+            $info = $stockMap[$key];
+            $newStokAkhir = (int) $info['total_stok'];
+            $newBelum = $info['has_racik_split'] ? (int) $info['stok_belum_racik'] : null;
+            $newSudah = $info['has_racik_split'] ? (int) $info['stok_sudah_racik'] : null;
+            $newBarangId = (int) $info['primary_barang_id'];
+
+            $newStatusPesan = $ps->status_pesan;
+            if (! $ps->is_manual_pesan && strcasecmp(trim((string) $ps->status_pesan), 'Discontinue') !== 0) {
+                $newStatusPesan = $ps->hitungStatusPesanOtomatis($newStokAkhir);
+            }
+
+            $changes = [];
+            if ((int) $ps->stok_akhir !== $newStokAkhir) {
+                $changes['stok_akhir'] = $newStokAkhir;
+            }
+            if ($ps->stok_belum_racik !== $newBelum) {
+                $changes['stok_belum_racik'] = $newBelum;
+            }
+            if ($ps->stok_sudah_racik !== $newSudah) {
+                $changes['stok_sudah_racik'] = $newSudah;
+            }
+            if ((int) ($ps->barang_id ?? 0) !== $newBarangId) {
+                $changes['barang_id'] = $newBarangId;
+            }
+            if ((string) $ps->status_pesan !== (string) $newStatusPesan) {
+                $changes['status_pesan'] = $newStatusPesan;
+            }
+
+            // Untuk bulan mendatang (strictly > bulan berjalan), stok_awal mengikuti stok berjalan juga
+            if ($ps->periode > $currentPeriode && (int) $ps->stok_awal !== $newStokAkhir && (int) $ps->total_keluar === 0 && (int) $ps->masuk_pabrik === 0 && (int) $ps->masuk_cabang === 0) {
+                $changes['stok_awal'] = $newStokAkhir;
+            }
+
+            if (! empty($changes)) {
+                $ps->update($changes);
+                $updatedCount++;
+            }
+        }
+
+        return $updatedCount;
     }
 
     /**
@@ -203,9 +444,10 @@ class PerencanaanStok extends Model
             return in_array($status, ['Pesan', 'Tidak', 'Discontinue']) ? $status : 'Tidak';
         }
 
-        // Rumus spreadsheet: =IF(stok_akhir < rata_1_bulan; "Pesan"; "Tidak")
-        // "Jika stok akhir lebih kecil daripada rata-rata barang keluar 1 bulan, maka tampilkan tulisan Pesan. Jika tidak (stok masih sama atau lebih banyak), tampilkan tulisan Tidak."
-        return ((int) $this->stok_akhir < (int) $this->rata_1_bulan) ? 'Pesan' : 'Tidak';
+        // Rumus otomatis:
+        // - Khusus distributor PT. Genero Pharmaceuticals: =IF(stok_akhir < rata_3_bulan; "Pesan"; "Tidak")
+        // - Distributor lainnya:                           =IF(stok_akhir < rata_1_bulan; "Pesan"; "Tidak")
+        return $this->hitungStatusPesanOtomatis();
     }
 
     /**

@@ -74,6 +74,11 @@ class TambahPesanan extends Page
                 $this->selectedMonth = (int) now()->format('n');
             }
         }
+
+        // Sinkronkan stok terbaru dari Kelola Barang (Gudang Pusat) ke Stok Gudang Pusat sebelum memuat daftar pesanan
+        if ($this->getPeriodeKey() >= $currentPeriode) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $this->getPeriodeKey());
+        }
     }
 
     public function updatedTanggalPesan($value): void
@@ -131,6 +136,9 @@ class TambahPesanan extends Page
     public function getDaftarStokModalProperty(): Collection
     {
         $periode = $this->getPeriodeKey();
+        if ($periode >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
+        }
         $lookup = PesananBarang::buildDistributorLookup();
 
         $records = PerencanaanStok::query()
@@ -170,6 +178,9 @@ class TambahPesanan extends Page
     public function getJumlahStatusPesanProperty(): int
     {
         $periode = $this->getPeriodeKey();
+        if ($periode >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
+        }
 
         return PerencanaanStok::query()
             ->where('periode', $periode)
@@ -235,6 +246,9 @@ class TambahPesanan extends Page
     public function muatSemuaStatusPesan(): void
     {
         $periode = $this->getPeriodeKey();
+        if ($periode >= now()->format('Y-m')) {
+            PerencanaanStok::syncStokFromKelolaBarang(null, $periode);
+        }
         $lookup = PesananBarang::buildDistributorLookup();
         $records = PerencanaanStok::query()
             ->where('periode', $periode)

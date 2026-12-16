@@ -151,6 +151,9 @@ class BarangKeluar extends Model
             $keluarPwk = $baseItemQuery('%purwakarta%');
             $keluarBdg = $baseItemQuery('%bandung%');
             $keluarRacik = $baseItemQuery('%racik%');
+            if ($keluarRacik === 0 && (int) $perencanaan->keluar_racik > 0) {
+                $keluarRacik = (int) $perencanaan->keluar_racik;
+            }
             $returPabrik = $baseItemQuery('%retur%');
 
             $totalKeluar = $keluarIbu + $keluarAp + $keluarRf + $keluarMp + $keluarPwk + $keluarBdg + $keluarRacik;
@@ -176,10 +179,16 @@ class BarangKeluar extends Model
             }
 
             if (! $perencanaan->is_manual_pesan && $perencanaan->status_pesan !== 'Discontinue') {
-                $updateData['status_pesan'] = ($stokAkhir < (int) $perencanaan->rata_1_bulan) ? 'Pesan' : 'Tidak';
+                $updateData['status_pesan'] = $perencanaan->hitungStatusPesanOtomatis($stokAkhir);
             }
 
             $perencanaan->update($updateData);
+
+            // Untuk periode berjalan / mendatang, pastikan stok_akhir, stok_belum_racik, stok_sudah_racik,
+            // dan status_pesan selalu 100% sinkron dengan master Kelola Barang (Gudang Pusat)
+            if ($periode >= now()->format('Y-m')) {
+                PerencanaanStok::syncStokFromKelolaBarang($standardName);
+            }
         }
     }
 

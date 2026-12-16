@@ -414,12 +414,16 @@
                             <div>
                                 <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Status Pesan</label>
                                 <select wire:model="editStatusPesan" class="w-full text-xs rounded-xl border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-2 px-3 focus:ring-purple-500">
-                                    <option value="Otomatis">⚡ Otomatis (Rumus: Stok Akhir &lt; Rata 1 Bln)</option>
+                                    <option value="Otomatis">⚡ Otomatis (Rumus: Stok Akhir &lt; {{ $editUsesRata3 ? 'Rata 3 Bln' : 'Rata 1 Bln' }})</option>
                                     <option value="Pesan">⚠️ Pesan (Manual)</option>
                                     <option value="Tidak">✅ Tidak (Manual)</option>
                                     <option value="Discontinue">⛔ Discontinue</option>
                                 </select>
-                                <p class="text-[10px] text-gray-400 mt-1">Rumus otomatis: Jika Stok Akhir &lt; Rata-rata 1 Bulan maka "Pesan", jika tidak maka "Tidak".</p>
+                                @if ($editUsesRata3)
+                                    <p class="text-[10px] text-purple-600 dark:text-purple-400 font-semibold mt-1">Aturan khusus PT. Genero Pharmaceuticals: Jika Stok Akhir &lt; Rata-rata 3 Bulan maka "Pesan", jika tidak maka "Tidak".</p>
+                                @else
+                                    <p class="text-[10px] text-gray-400 mt-1">Rumus otomatis: Jika Stok Akhir &lt; Rata-rata 1 Bulan maka "Pesan", jika tidak maka "Tidak".</p>
+                                @endif
                             </div>
                             <div>
                                 <label class="block font-bold text-gray-700 dark:text-gray-300 mb-1">Tanggal Pesan</label>

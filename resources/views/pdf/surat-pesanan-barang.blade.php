@@ -254,7 +254,7 @@
             <td class="sign-box">
                 <div class="sign-label">Yang menyetujui</div>
                 <div class="signature-space"></div>
-                <div class="signature-name">( dr. Susan )</div>
+                <div class="signature-name">({{ ($showDistributor ?? true) ? ' Bu Siska ' : ' dr. Susan ' }})</div>
             </td>
         </tr>
     </table>
