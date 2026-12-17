@@ -19,13 +19,16 @@ const routes = [
     path: '/',
     redirect: () => {
       const auth = useAuthStore();
+      if (!auth.isAuthenticated) {
+        return { name: 'login' };
+      }
       if (auth.isSuperAdmin) {
         return { name: 'users' };
       }
       if (auth.isMarketplace) {
         return { name: 'marketplace' };
       }
-      return { name: 'barang-masuk' };
+      return { name: 'barang-masuk', params: { userSlug: auth.userSlug } };
     },
   },
   {
@@ -40,20 +43,49 @@ const routes = [
     component: MarketplaceView,
     meta: { requiresAuth: true, marketplaceOnly: true },
   },
+  // Redirect kompatibilitas dari URL lama tanpa prefix user -> /:userSlug/...
   {
     path: '/barang-masuk',
+    redirect: () => {
+      const auth = useAuthStore();
+      return auth.isAuthenticated
+        ? { name: 'barang-masuk', params: { userSlug: auth.userSlug } }
+        : { name: 'login' };
+    },
+  },
+  {
+    path: '/barang-keluar',
+    redirect: () => {
+      const auth = useAuthStore();
+      return auth.isAuthenticated
+        ? { name: 'barang-keluar', params: { userSlug: auth.userSlug } }
+        : { name: 'login' };
+    },
+  },
+  {
+    path: '/permintaan-barang',
+    redirect: () => {
+      const auth = useAuthStore();
+      return auth.isAuthenticated
+        ? { name: 'permintaan-barang', params: { userSlug: auth.userSlug } }
+        : { name: 'login' };
+    },
+  },
+  // Rute halaman cabang dengan prefix per akun user (contoh: /gudangpwk/barang-masuk)
+  {
+    path: '/:userSlug/barang-masuk',
     name: 'barang-masuk',
     component: BarangMasukView,
     meta: { requiresAuth: true, cabangOnly: true },
   },
   {
-    path: '/barang-keluar',
+    path: '/:userSlug/barang-keluar',
     name: 'barang-keluar',
     component: BarangKeluarView,
     meta: { requiresAuth: true, cabangOnly: true },
   },
   {
-    path: '/permintaan-barang',
+    path: '/:userSlug/permintaan-barang',
     name: 'permintaan-barang',
     component: PermintaanBarangView,
     meta: { requiresAuth: true, cabangOnly: true },
@@ -94,7 +126,7 @@ router.beforeEach(async (to, from, next) => {
     if (authStore.isMarketplace) {
       return next({ name: 'marketplace' });
     }
-    return next({ name: 'barang-masuk' });
+    return next({ name: 'barang-masuk', params: { userSlug: authStore.userSlug } });
   }
 
   // Halaman yang butuh login
@@ -104,17 +136,38 @@ router.beforeEach(async (to, from, next) => {
 
   // Halaman khusus superadmin
   if (to.meta.superAdminOnly && !authStore.isSuperAdmin) {
-    return next(authStore.isMarketplace ? { name: 'marketplace' } : { name: 'barang-masuk' });
+    return next(
+      authStore.isMarketplace
+        ? { name: 'marketplace' }
+        : { name: 'barang-masuk', params: { userSlug: authStore.userSlug } }
+    );
   }
 
   // Halaman khusus akun Marketplace (hanya marketplace@wms.com / role marketplace)
   if (to.meta.marketplaceOnly && !authStore.isMarketplace) {
-    return next(authStore.isSuperAdmin ? { name: 'users' } : { name: 'barang-masuk' });
+    return next(
+      authStore.isSuperAdmin
+        ? { name: 'users' }
+        : { name: 'barang-masuk', params: { userSlug: authStore.userSlug } }
+    );
   }
 
   // Akun Marketplace hanya boleh mengakses halaman Marketplace
   if (to.meta.cabangOnly && authStore.isMarketplace) {
     return next({ name: 'marketplace' });
+  }
+
+  // Pastikan prefix URL /:userSlug selalu sesuai dengan akun cabang yang sedang login
+  if (to.meta.cabangOnly && isAuthenticated) {
+    const expectedSlug = authStore.userSlug;
+    if (to.params.userSlug !== expectedSlug) {
+      return next({
+        name: to.name,
+        params: { userSlug: expectedSlug },
+        query: to.query,
+        replace: true,
+      });
+    }
   }
 
   next();

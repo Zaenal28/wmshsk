@@ -11,7 +11,17 @@ use Tymon\JWTAuth\Facades\JWTAuth;
 class AuthController extends Controller
 {
     /**
-     * Login user & return JWT token
+     * Tentukan masa aktif token JWT (menit) berdasarkan role user:
+     * - Super Admin: 480 menit (8 jam)
+     * - User cabang & Marketplace lainnya: 60 menit (1 jam)
+     */
+    protected function resolveTtlMinutes(?string $role): int
+    {
+        return $role === 'superadmin' ? 480 : 60;
+    }
+
+    /**
+     * Login user & return JWT token (murni stateless JWT, tidak menimpa session web Filament /admin)
      */
     public function login(Request $request): JsonResponse
     {
@@ -20,7 +30,11 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        if (! $token = Auth::guard('api')->attempt($credentials)) {
+        // Tentukan TTL token berdasarkan role sebelum menerbitkan token JWT
+        $candidate = \App\Models\User::where('email', $credentials['email'])->first();
+        $ttlMinutes = $this->resolveTtlMinutes($candidate?->role);
+
+        if (! $token = Auth::guard('api')->setTTL($ttlMinutes)->attempt($credentials)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Email atau kata sandi tidak cocok.',
@@ -37,13 +51,10 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // Login ke session web hanya untuk akun non-marketplace agar tidak memicu 403 di Filament /admin
-        if ($user->role !== 'marketplace') {
-            Auth::guard('web')->login($user, true);
-            if ($request->hasSession()) {
-                $request->session()->regenerate();
-                $request->session()->save();
-            }
+        // Pastikan TTL final sesuai role user yang terautentikasi
+        $expectedTtl = $this->resolveTtlMinutes($user->role);
+        if ($expectedTtl !== $ttlMinutes) {
+            $token = Auth::guard('api')->setTTL($expectedTtl)->login($user);
         }
 
         return $this->respondWithToken($token, $user);
@@ -66,24 +77,20 @@ class AuthController extends Controller
      */
     public function refresh(): JsonResponse
     {
-        $newToken = Auth::guard('api')->refresh();
+        $currentUser = Auth::guard('api')->user();
+        $ttlMinutes = $this->resolveTtlMinutes($currentUser?->role);
+        $newToken = Auth::guard('api')->setTTL($ttlMinutes)->refresh();
         $user = Auth::guard('api')->user();
         return $this->respondWithToken($newToken, $user);
     }
 
     /**
-     * Logout user & invalidate token
+     * Logout user & invalidate token (hanya untuk token tab/perangkat ini, tidak menyentuh session web /admin)
      */
     public function logout(Request $request): JsonResponse
     {
         Auth::guard('api')->logout();
-        if (Auth::guard('web')->check()) {
-            Auth::guard('web')->logout();
-            if ($request->hasSession()) {
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-            }
-        }
+
         return response()->json([
             'success' => true,
             'message' => 'Berhasil logout.',

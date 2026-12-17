@@ -9,7 +9,17 @@
           PIC: <span class="font-semibold text-slate-700">{{ currentPic }}</span>
         </p>
       </div>
-      <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          v-if="!showForm"
+          @click="openCreateFormWithChecklist"
+          class="inline-flex items-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm rounded-xl transition-colors shadow-sm cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+          ⚡ Tambah Input Cepat Per Kategori
+        </button>
         <button
           v-if="!showForm"
           @click="openCreateForm"
@@ -594,16 +604,33 @@ const columns = [
   { data: null, title: 'Aksi', render: '#col-aksi', orderable: false, searchable: false, className: 'text-center' },
 ];
 
-const cabangOptions = [
-  'Apotek Cianjur',
-  'Ruang Facial',
-];
+const cabangOptions = computed(() => {
+  const email = (authStore.user?.email || '').trim().toLowerCase();
+  const userCab = (authStore.user?.cabang || '').trim();
+
+  // Khusus Apotek Cianjur: patenkan ke Apotek Cianjur & Ruang Facial
+  if (email === 'apotekcianjur@wms.com' || userCab.toLowerCase() === 'apotek cianjur') {
+    return ['Apotek Cianjur', 'Ruang Facial'];
+  }
+
+  // Khusus Gudang Bandung: patenkan hanya HSK BANDUNG
+  if (email === 'gudangbandung@wms.com' || userCab.toLowerCase() === 'gudang bandung') {
+    return ['HSK BANDUNG'];
+  }
+
+  // Untuk Gudang Purwakarta dan cabang lainnya: gunakan cabang akun sendiri
+  if (userCab) {
+    return [userCab];
+  }
+
+  return ['Apotek Cianjur', 'Ruang Facial', 'Gudang Purwakarta', 'HSK BANDUNG'];
+});
 
 // Header Form
 const formHeader = ref({
   tanggal_permintaan: new Date().toISOString().split('T')[0],
   no_surat: '',
-  cabang: 'Apotek Cianjur',
+  cabang: '',
   pic: '',
 });
 
@@ -630,6 +657,12 @@ function getKategoriRank(kategori) {
   return idx >= 0 ? idx : 999;
 }
 
+function getSortKeyNama(nama) {
+  const clean = (nama || '').trim();
+  const stripped = clean.replace(/^hsk\s+secret\s+/i, '').trim();
+  return (stripped || clean).toLowerCase();
+}
+
 function sortItemsByKategori(items) {
   return [...items].sort((a, b) => {
     const ra = getKategoriRank(a.kategori);
@@ -637,7 +670,7 @@ function sortItemsByKategori(items) {
     if (ra !== rb) return ra - rb;
     const kc = (a.kategori || '').localeCompare(b.kategori || '', 'id', { sensitivity: 'base' });
     if (kc !== 0) return kc;
-    return (a.nama_barang || '').localeCompare(b.nama_barang || '', 'id', { sensitivity: 'base' });
+    return getSortKeyNama(a.nama_barang).localeCompare(getSortKeyNama(b.nama_barang), 'id', { numeric: true, sensitivity: 'base' });
   });
 }
 
@@ -794,7 +827,10 @@ function selectKatalogItem(item) {
   dropdownOpen.value = false;
 }
 
-function bukaModalChecklist() {
+async function bukaModalChecklist() {
+  if (katalogProduk.value.length === 0) {
+    await fetchKatalog(formHeader.value.tanggal_permintaan);
+  }
   checklistKategori.value = '';
   checklistSearch.value = '';
   const qtyMap = {};
@@ -810,6 +846,11 @@ function bukaModalChecklist() {
 
   checklistQty.value = qtyMap;
   showModalChecklist.value = true;
+}
+
+async function openCreateFormWithChecklist() {
+  await openCreateForm();
+  await bukaModalChecklist();
 }
 
 function terapkanChecklist() {
@@ -854,9 +895,10 @@ async function openCreateForm() {
   editingId.value = null;
   const today = new Date().toISOString().split('T')[0];
 
-  let defaultCabang = cabangOptions[0];
+  const opts = cabangOptions.value;
+  let defaultCabang = opts[0] || authStore.user?.cabang || '';
   const userCab = authStore.user?.cabang;
-  if (userCab && cabangOptions.includes(userCab)) {
+  if (userCab && opts.includes(userCab)) {
     defaultCabang = userCab;
   }
 
@@ -965,9 +1007,10 @@ async function savePermintaan() {
     return;
   }
 
-  const finalCabang = formHeader.value.cabang;
-  if (!finalCabang || !cabangOptions.includes(finalCabang)) {
-    alert('Cabang harus dipilih (Apotek Cianjur atau Ruang Facial)!');
+  const opts = cabangOptions.value;
+  const finalCabang = formHeader.value.cabang || opts[0];
+  if (!finalCabang || !opts.includes(finalCabang)) {
+    alert(`Cabang harus dipilih (${opts.join(' atau ')})!`);
     return;
   }
 
@@ -1018,14 +1061,15 @@ function editPermintaan(row) {
   isEditing.value = true;
   editingId.value = row.id;
 
-  const isPreset = cabangOptions.includes(row.cabang);
+  const opts = cabangOptions.value;
+  const isPreset = opts.includes(row.cabang);
   const tgl = row.tanggal_permintaan ? String(row.tanggal_permintaan).split('T')[0] : new Date().toISOString().split('T')[0];
 
   formHeader.value = {
     tanggal_permintaan: tgl,
     no_surat: row.no_surat,
     pic: row.pic,
-    cabang: isPreset ? row.cabang : cabangOptions[0],
+    cabang: isPreset ? row.cabang : (opts[0] || row.cabang),
   };
 
   const mapped = (row.items || []).map((it) => ({

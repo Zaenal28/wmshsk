@@ -90,7 +90,7 @@
           <div class="px-3 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Inventori &amp; Transaksi</div>
 
           <router-link
-            to="/barang-masuk"
+            :to="`/${authStore.userSlug}/barang-masuk`"
             active-class="bg-blue-50 text-blue-700 font-bold"
             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold transition"
           >
@@ -101,7 +101,7 @@
           </router-link>
 
           <router-link
-            to="/barang-keluar"
+            :to="`/${authStore.userSlug}/barang-keluar`"
             active-class="bg-blue-50 text-blue-700 font-bold"
             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold transition"
           >
@@ -112,7 +112,7 @@
           </router-link>
 
           <router-link
-            to="/permintaan-barang"
+            :to="`/${authStore.userSlug}/permintaan-barang`"
             active-class="bg-blue-50 text-blue-700 font-bold"
             class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-600 hover:bg-slate-50 hover:text-slate-900 text-xs font-semibold transition"
           >

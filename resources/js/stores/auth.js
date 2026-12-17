@@ -3,8 +3,8 @@ import api from '../services/api';
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
-        user: JSON.parse(localStorage.getItem('user') || 'null'),
-        token: localStorage.getItem('token') || null,
+        user: JSON.parse(sessionStorage.getItem('wms_user') || 'null'),
+        token: sessionStorage.getItem('wms_token') || null,
         loading: false,
         error: null,
     }),
@@ -18,6 +18,14 @@ export const useAuthStore = defineStore('auth', {
         isApotek: (state) => state.user?.role === 'apotek',
         isMarketplace: (state) => state.user?.role === 'marketplace' || state.user?.email === 'marketplace@wms.com',
         userCabang: (state) => state.user?.cabang || 'Gudang Pusat',
+        userSlug: (state) => {
+            const email = (state.user?.email || '').trim().toLowerCase();
+            if (email && email.includes('@')) {
+                return email.split('@')[0].replace(/[^a-z0-9_-]/g, '');
+            }
+            const cab = (state.user?.cabang || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+            return cab || 'cabang';
+        },
     },
 
     actions: {
@@ -31,8 +39,13 @@ export const useAuthStore = defineStore('auth', {
                 this.token = access_token;
                 this.user = user;
 
-                localStorage.setItem('token', access_token);
-                localStorage.setItem('user', JSON.stringify(user));
+                // Simpan terisolasi per tab agar beberapa akun bisa login bersamaan di beda tab tanpa saling menimpa
+                sessionStorage.setItem('wms_token', access_token);
+                sessionStorage.setItem('wms_user', JSON.stringify(user));
+
+                // Bersihkan sisa key localStorage lama jika ada
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
 
                 return { success: true };
             } catch (err) {
@@ -48,7 +61,7 @@ export const useAuthStore = defineStore('auth', {
             try {
                 const response = await api.get('/me');
                 this.user = response.data.user;
-                localStorage.setItem('user', JSON.stringify(this.user));
+                sessionStorage.setItem('wms_user', JSON.stringify(this.user));
             } catch (err) {
                 this.logout();
             }
@@ -64,6 +77,8 @@ export const useAuthStore = defineStore('auth', {
             } finally {
                 this.token = null;
                 this.user = null;
+                sessionStorage.removeItem('wms_token');
+                sessionStorage.removeItem('wms_user');
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
                 window.location.href = '/login';

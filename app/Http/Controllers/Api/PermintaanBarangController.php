@@ -48,11 +48,17 @@ class PermintaanBarangController extends Controller
 
         $query = PermintaanBarang::with('items.barang');
 
-        // Jika cabang, hanya lihat permintaan dari cabangnya (Apotek Cianjur mencakup Apotek Cianjur & Ruang Facial)
+        // Jika cabang, hanya lihat permintaan dari cabangnya
+        // (Apotek Cianjur mencakup Apotek Cianjur & Ruang Facial; Gudang Bandung mencakup Gudang Bandung & HSK BANDUNG)
         if ($user && $user->role !== 'superadmin' && $user->role !== 'gudang_pusat') {
             if (strcasecmp((string) $user->cabang, 'Apotek Cianjur') === 0) {
                 $query->where(function ($q) use ($user) {
                     $q->whereIn('cabang', ['Apotek Cianjur', 'Ruang Facial'])
+                        ->orWhere('user_id', $user->id);
+                });
+            } elseif (strcasecmp((string) $user->cabang, 'Gudang Bandung') === 0 || strcasecmp((string) $user->email, 'gudangbandung@wms.com') === 0) {
+                $query->where(function ($q) use ($user) {
+                    $q->whereIn('cabang', ['Gudang Bandung', 'HSK BANDUNG'])
                         ->orWhere('user_id', $user->id);
                 });
             } else {

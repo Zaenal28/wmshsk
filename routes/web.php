@@ -131,6 +131,9 @@ Route::middleware(['web', 'auth'])->group(function () {
     })->name('stock-opname.excel');
 });
 
+// Alias /login/admin agar langsung menuju halaman login Admin Gudang Pusat (/admin/login)
+Route::redirect('/login/admin', '/admin/login');
+
 // SPA Login route (juga sebagai named route 'login' untuk fallback auth guard)
 Route::get('/login', function () {
     return view('app');

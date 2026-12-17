@@ -2,16 +2,15 @@ import axios from 'axios';
 
 const api = axios.create({
     baseURL: '/api',
-    withCredentials: true,
     headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
     },
 });
 
-// Interceptor request: sisipkan JWT token jika ada
+// Interceptor request: sisipkan JWT token milik tab aktif ini (sessionStorage terisolasi per tab)
 api.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token');
+    const token = sessionStorage.getItem('wms_token');
     if (token) {
         config.headers.Authorization = `Bearer ${token}`;
     }
@@ -20,15 +19,16 @@ api.interceptors.request.use((config) => {
     return Promise.reject(error);
 });
 
-// Interceptor response: handle token expired (401)
+// Interceptor response: handle token expired (401) khusus untuk tab ini saja
 api.interceptors.response.use((response) => {
     return response;
 }, (error) => {
-    if (error.response && error.response.status === 401) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+    const reqUrl = String(error.config?.url || '');
+    if (error.response && error.response.status === 401 && !reqUrl.includes('/login')) {
+        sessionStorage.removeItem('wms_token');
+        sessionStorage.removeItem('wms_user');
         if (window.location.pathname !== '/login') {
-            window.location.href = '/login';
+            window.location.href = '/login?expired=1';
         }
     }
     return Promise.reject(error);
