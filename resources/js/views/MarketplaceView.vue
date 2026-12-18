@@ -60,6 +60,178 @@
       </div>
     </div>
 
+    <!-- VERIFIKASI HARIAN PACKER & PENGINPUT DATA + FOTO SELFIE NUANSA GUDANG -->
+    <div
+      ref="verificationCardRef"
+      class="rounded-2xl border shadow-xs overflow-hidden transition"
+      :class="dailyVerified && !editingVerification
+        ? 'bg-emerald-50/70 border-emerald-200'
+        : 'bg-amber-50/60 border-amber-300'"
+    >
+      <!-- Mode Ringkas (Sudah Terverifikasi Hari Ini) -->
+      <div
+        v-if="dailyVerified && !editingVerification"
+        class="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div class="flex items-center gap-3 min-w-0">
+          <img
+            v-if="dailyVerification.foto_selfie_url"
+            :src="dailyVerification.foto_selfie_url"
+            alt="Foto Selfie Gudang"
+            @click="lightboxUrl = dailyVerification.foto_selfie_url"
+            class="w-14 h-14 rounded-xl object-cover border-2 border-emerald-400 shadow-xs cursor-pointer hover:opacity-85 shrink-0"
+            title="Klik untuk perbesar foto selfie gudang"
+          />
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
+                ✓ Terverifikasi Hari Ini ({{ formatDate(todayDate) }})
+              </span>
+              <span v-if="dailyVerification.waktu_verifikasi" class="text-[11px] font-semibold text-emerald-800">
+                {{ formatTimeWib(dailyVerification.waktu_verifikasi) }}
+              </span>
+            </div>
+            <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-800">
+              <span>🧑‍🏭 Packer: <strong class="text-slate-900">{{ dailyVerification.nama_packer }}</strong></span>
+              <span>💻 Penginput Data: <strong class="text-slate-900">{{ dailyVerification.nama_penginput }}</strong></span>
+            </div>
+            <p class="text-[10px] text-emerald-700 mt-0.5">
+              Verifikasi berlaku khusus hari ini dan otomatis direset besok untuk petugas berikutnya.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          @click="startEditVerification"
+          class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold shrink-0 self-start sm:self-auto transition cursor-pointer"
+        >
+          ✏️ Ubah Petugas / Selfie
+        </button>
+      </div>
+
+      <!-- Mode Form Verifikasi Hari Ini (Otomatis Muncul Setiap Hari Baru) -->
+      <div v-else class="p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-base">🤳</span>
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
+                Verifikasi Petugas Packing Hari Ini ({{ formatDate(todayDate) }})
+              </h2>
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                :class="dailyVerified ? 'bg-blue-100 text-blue-700' : 'bg-amber-200 text-amber-900'"
+              >
+                {{ dailyVerified ? 'Mode Ubah' : 'Wajib Diisi Hari Ini' }}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-0.5">
+              Isi <b>Nama Packer</b>, <b>Nama Penginput Data</b>, dan ambil <b>Foto Selfie Nuansa Gudang</b> untuk verifikasi petugas hari ini (otomatis berubah/reset besok).
+            </p>
+          </div>
+          <button
+            v-if="dailyVerified"
+            type="button"
+            @click="editingVerification = false"
+            class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-600 text-[11px] font-bold cursor-pointer"
+          >
+            Batal
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start text-xs">
+          <!-- Nama Packer & Penginput Data -->
+          <div class="md:col-span-7 space-y-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">
+                Nama Packer (Yang Packing Hari Ini) <span class="text-rose-500">*</span>
+              </label>
+              <input
+                v-model="verifForm.nama_packer"
+                type="text"
+                placeholder="Contoh: Rina / Budi"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm font-semibold outline-none"
+              />
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">
+                Nama Penginput Data (Yang Input Hari Ini) <span class="text-rose-500">*</span>
+              </label>
+              <input
+                v-model="verifForm.nama_penginput"
+                type="text"
+                placeholder="Contoh: Sari / Admin MP"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm font-semibold outline-none"
+              />
+            </div>
+
+            <div class="pt-1">
+              <button
+                type="button"
+                @click="saveDailyVerification"
+                :disabled="savingVerification"
+                class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-xs shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+              >
+                <span v-if="savingVerification" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+                <span>{{ savingVerification ? 'Menyimpan Verifikasi...' : '✓ Simpan Verifikasi Petugas Hari Ini' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Foto Selfie Nuansa Gudang -->
+          <div class="md:col-span-5 rounded-2xl border border-amber-200 bg-white p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800">🤳 Foto Selfie Nuansa Gudang <span class="text-rose-500">*</span></span>
+              <span v-if="fotoSelfieSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                ✓ {{ fotoSelfieSizeKb }} KB
+              </span>
+            </div>
+
+            <div v-if="fotoSelfiePreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
+              <img
+                :src="fotoSelfiePreview"
+                alt="Preview Selfie Gudang"
+                class="w-full h-full object-cover cursor-pointer"
+                @click="lightboxUrl = fotoSelfiePreview"
+              />
+              <button
+                type="button"
+                @click="clearPhoto('selfie')"
+                class="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-rose-600/90 text-white text-[10px] font-bold shadow cursor-pointer"
+              >
+                Hapus
+              </button>
+            </div>
+            <div v-else class="rounded-xl border-2 border-dashed border-amber-300 bg-amber-50/40 aspect-[4/3] flex flex-col items-center justify-center text-slate-500 text-[11px] gap-1 p-3 text-center">
+              <span class="text-2xl">🤳</span>
+              <span class="font-bold text-slate-700">Ambil Foto Selfie di Gudang</span>
+              <span class="text-[10px] text-slate-400">Pastikan latar belakang gudang terlihat</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="py-2 px-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold text-center cursor-pointer transition flex items-center justify-center gap-1">
+                <span>🤳 Selfie HP</span>
+                <input type="file" accept="image/*" capture="user" class="hidden" @change="(e) => handleNativePhoto(e, 'selfie')" />
+              </label>
+              <button
+                type="button"
+                @click="openLiveCamera('selfie')"
+                class="py-2 px-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold transition cursor-pointer"
+              >
+                🎥 Live Selfie
+              </button>
+              <label class="py-2 px-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-bold text-center cursor-pointer transition">
+                <span>🖼️ Galeri</span>
+                <input type="file" accept="image/*" class="hidden" @change="(e) => handleNativePhoto(e, 'selfie')" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast / Alert Feedback -->
     <div
       v-if="toast.message"
@@ -533,8 +705,19 @@
 
             <button
               type="button"
+              @click="downloadPdfRekap"
+              :disabled="downloadingPdf"
+              class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              title="Download PDF Rekap Barang Keluar (default hari ini, atau sesuai filter tanggal)"
+            >
+              <span v-if="downloadingPdf" class="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin"></span>
+              <span>📄 {{ (filters.tanggal_dari || filters.tanggal_sampai) ? 'Download PDF Rekap' : 'Download PDF Hari Ini' }}</span>
+            </button>
+
+            <button
+              type="button"
               @click="downloadExcel"
-              class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
+              class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
             >
               📥 Export Excel
             </button>
@@ -598,11 +781,25 @@
             <div v-if="order.catatan" class="text-[11px] text-slate-500 italic">
               Catatan: {{ order.catatan }}
             </div>
+
+            <div v-if="order.nama_packer || order.nama_penginput" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-0.5">
+              <span v-if="order.nama_packer">🧑‍🏭 Packer: <strong class="text-slate-700">{{ order.nama_packer }}</strong></span>
+              <span v-if="order.nama_penginput">💻 Input: <strong class="text-slate-700">{{ order.nama_penginput }}</strong></span>
+            </div>
           </div>
 
-          <!-- Kanan: Thumbnail 2 Foto + Aksi -->
+          <!-- Kanan: Thumbnail Foto (Resi, Barang, Selfie Verifikasi Harian) + Aksi -->
           <div class="flex items-center justify-between lg:justify-end gap-3 shrink-0">
             <div class="flex items-center gap-2">
+              <div v-if="getOrderSelfieUrl(order)" class="text-center">
+                <img
+                  :src="getOrderSelfieUrl(order)"
+                  alt="Selfie Gudang"
+                  @click="lightboxUrl = getOrderSelfieUrl(order)"
+                  class="w-16 h-16 rounded-xl object-cover border-2 border-emerald-300 cursor-pointer hover:opacity-80 shadow-2xs"
+                />
+                <div class="text-[9px] font-bold text-emerald-700 mt-0.5">Selfie Gudang</div>
+              </div>
               <div v-if="order.foto_resi_url" class="text-center">
                 <img
                   :src="order.foto_resi_url"
@@ -676,10 +873,11 @@
       @scanned="onBarcodeScanned"
     />
 
-    <!-- Modal Live Kamera HD + Senter -->
+    <!-- Modal Live Kamera HD + Senter (Belakang untuk Resi/Barang, Depan untuk Selfie Gudang) -->
     <LiveCameraModal
       :open="showLiveCamera"
-      :title="liveCameraTarget === 'resi' ? 'Live Kamera — Foto Resi' : 'Live Kamera — Foto Barang-Barang'"
+      :title="liveCameraTitle"
+      :facing-mode="liveCameraTarget === 'selfie' ? 'user' : 'environment'"
       @close="showLiveCamera = false"
       @captured="onLivePhotoCaptured"
     />
@@ -703,7 +901,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue';
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import api from '../services/api';
 import BarcodeScannerModal from '../components/BarcodeScannerModal.vue';
 import LiveCameraModal from '../components/LiveCameraModal.vue';
@@ -713,6 +911,7 @@ const activeTab = ref('input');
 const editingId = ref(null);
 const submitting = ref(false);
 const loadingOrders = ref(false);
+const downloadingPdf = ref(false);
 
 const toast = reactive({ message: '', type: 'success' });
 const showToast = (message, type = 'success') => {
@@ -740,10 +939,39 @@ const filteredProducts = computed(() => {
   return products.value.filter((p) => p.nama_barang.toLowerCase().includes(q)).slice(0, 30);
 });
 
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+// State Verifikasi Harian (Packer, Penginput Data, Foto Selfie Nuansa Gudang — reset otomatis besok)
+const todayDate = ref(todayStr());
+const verificationCardRef = ref(null);
+const dailyVerification = reactive({
+  id: null,
+  tanggal: todayDate.value,
+  nama_packer: '',
+  nama_penginput: '',
+  foto_selfie_url: '',
+  waktu_verifikasi: '',
+});
+const dailyVerified = ref(false);
+const editingVerification = ref(false);
+const savingVerification = ref(false);
+const verifForm = reactive({
+  nama_packer: '',
+  nama_penginput: '',
+});
+const fotoSelfieFile = ref(null);
+const fotoSelfiePreview = ref('');
+const fotoSelfieSizeKb = ref(0);
+const verificationsByDate = ref({});
 
 const form = reactive({
-  tanggal: todayStr(),
+  tanggal: todayDate.value,
   nama_penerima: '',
   kota: '',
   alamat: '',
@@ -771,6 +999,11 @@ const fotoBarangSizeKb = ref(0);
 const showBarcodeModal = ref(false);
 const showLiveCamera = ref(false);
 const liveCameraTarget = ref('resi');
+const liveCameraTitle = computed(() => {
+  if (liveCameraTarget.value === 'selfie') return 'Live Kamera — Foto Selfie Nuansa Gudang';
+  if (liveCameraTarget.value === 'resi') return 'Live Kamera — Foto Resi';
+  return 'Live Kamera — Foto Barang-Barang';
+});
 const lightboxUrl = ref('');
 const duplicateWarning = ref('');
 
@@ -864,7 +1097,11 @@ const onLivePhotoCaptured = (compressed) => {
 };
 
 const applyCapturedPhoto = (target, compressed) => {
-  if (target === 'resi') {
+  if (target === 'selfie') {
+    fotoSelfieFile.value = compressed.file;
+    fotoSelfiePreview.value = compressed.previewUrl;
+    fotoSelfieSizeKb.value = compressed.sizeKb;
+  } else if (target === 'resi') {
     fotoResiFile.value = compressed.file;
     fotoResiPreview.value = compressed.previewUrl;
     fotoResiSizeKb.value = compressed.sizeKb;
@@ -876,7 +1113,11 @@ const applyCapturedPhoto = (target, compressed) => {
 };
 
 const clearPhoto = (target) => {
-  if (target === 'resi') {
+  if (target === 'selfie') {
+    fotoSelfieFile.value = null;
+    fotoSelfiePreview.value = '';
+    fotoSelfieSizeKb.value = 0;
+  } else if (target === 'resi') {
     fotoResiFile.value = null;
     fotoResiPreview.value = '';
     fotoResiSizeKb.value = 0;
@@ -885,6 +1126,115 @@ const clearPhoto = (target) => {
     fotoBarangPreview.value = '';
     fotoBarangSizeKb.value = 0;
   }
+};
+
+const loadDailyVerification = async (tanggal = todayDate.value) => {
+  try {
+    const res = await api.get('/marketplace-orders/daily-verification', {
+      params: { tanggal },
+    });
+    const d = res.data.data;
+    if (d && res.data.verified) {
+      dailyVerification.id = d.id;
+      dailyVerification.tanggal = (d.tanggal || tanggal).slice(0, 10);
+      dailyVerification.nama_packer = d.nama_packer || '';
+      dailyVerification.nama_penginput = d.nama_penginput || '';
+      dailyVerification.foto_selfie_url = d.foto_selfie_url || '';
+      dailyVerification.waktu_verifikasi = d.waktu_verifikasi || '';
+      dailyVerified.value = true;
+      editingVerification.value = false;
+    } else {
+      dailyVerification.id = null;
+      dailyVerification.tanggal = tanggal;
+      dailyVerification.nama_packer = '';
+      dailyVerification.nama_penginput = '';
+      dailyVerification.foto_selfie_url = '';
+      dailyVerification.waktu_verifikasi = '';
+      dailyVerified.value = false;
+      verifForm.nama_packer = '';
+      verifForm.nama_penginput = '';
+      clearPhoto('selfie');
+    }
+  } catch (e) {
+    // Ignore
+  }
+};
+
+const startEditVerification = () => {
+  verifForm.nama_packer = dailyVerification.nama_packer || '';
+  verifForm.nama_penginput = dailyVerification.nama_penginput || '';
+  fotoSelfieFile.value = null;
+  fotoSelfiePreview.value = dailyVerification.foto_selfie_url || '';
+  fotoSelfieSizeKb.value = 0;
+  editingVerification.value = true;
+};
+
+const saveDailyVerification = async () => {
+  if (!verifForm.nama_packer.trim()) {
+    showToast('Nama Packer wajib diisi.', 'error');
+    return;
+  }
+  if (!verifForm.nama_penginput.trim()) {
+    showToast('Nama Penginput Data wajib diisi.', 'error');
+    return;
+  }
+  if (!fotoSelfieFile.value && !fotoSelfiePreview.value) {
+    showToast('Foto selfie nuansa gudang wajib diambil untuk verifikasi hari ini.', 'error');
+    return;
+  }
+
+  savingVerification.value = true;
+  try {
+    const fd = new FormData();
+    fd.append('tanggal', todayDate.value);
+    fd.append('nama_packer', verifForm.nama_packer.trim());
+    fd.append('nama_penginput', verifForm.nama_penginput.trim());
+    if (fotoSelfieFile.value) {
+      fd.append('foto_selfie', fotoSelfieFile.value);
+    }
+
+    const res = await api.post('/marketplace-orders/daily-verification', fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+
+    const d = res.data.data;
+    if (d) {
+      dailyVerification.id = d.id;
+      dailyVerification.tanggal = (d.tanggal || todayDate.value).slice(0, 10);
+      dailyVerification.nama_packer = d.nama_packer || '';
+      dailyVerification.nama_penginput = d.nama_penginput || '';
+      dailyVerification.foto_selfie_url = d.foto_selfie_url || '';
+      dailyVerification.waktu_verifikasi = d.waktu_verifikasi || '';
+      dailyVerified.value = true;
+      editingVerification.value = false;
+      verificationsByDate.value = {
+        ...verificationsByDate.value,
+        [dailyVerification.tanggal]: d,
+      };
+    }
+
+    showToast(res.data.message || 'Verifikasi petugas packing hari ini berhasil disimpan!', 'success');
+  } catch (err) {
+    showToast(err.response?.data?.message || 'Gagal menyimpan verifikasi harian.', 'error');
+  } finally {
+    savingVerification.value = false;
+  }
+};
+
+const syncDateRollover = async () => {
+  const current = todayStr();
+  if (current !== todayDate.value) {
+    todayDate.value = current;
+    if (!editingId.value) {
+      form.tanggal = current;
+    }
+    await loadDailyVerification(current);
+  }
+};
+
+const getOrderSelfieUrl = (order) => {
+  const d = (order.tanggal || '').slice(0, 10);
+  return verificationsByDate.value?.[d]?.foto_selfie_url || '';
 };
 
 // Barcode Resi Scanned!
@@ -936,6 +1286,14 @@ const resetForm = () => {
 };
 
 const submitOrder = async () => {
+  await syncDateRollover();
+
+  if (!editingId.value && !dailyVerified.value) {
+    showToast('Harap lengkapi Verifikasi Petugas Hari Ini (Nama Packer, Nama Penginput Data, & Foto Selfie Gudang) terlebih dahulu!', 'error');
+    verificationCardRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
   if (form.items.length === 0) {
     showToast('Minimal tambahkan 1 barang pesanan terlebih dahulu.', 'error');
     return;
@@ -952,6 +1310,12 @@ const submitOrder = async () => {
     fd.append('ekspedisi', form.ekspedisi.trim());
     fd.append('no_resi', form.no_resi.trim());
     fd.append('catatan', form.catatan.trim());
+    if (dailyVerification.nama_packer) {
+      fd.append('nama_packer', dailyVerification.nama_packer);
+    }
+    if (dailyVerification.nama_penginput) {
+      fd.append('nama_penginput', dailyVerification.nama_penginput);
+    }
     fd.append(
       'items',
       JSON.stringify(
@@ -1005,6 +1369,12 @@ const fetchOrders = async (page = 1) => {
     orders.value = res.data.data || [];
     Object.assign(meta, res.data.meta || {});
     Object.assign(stats, res.data.stats || {});
+    if (res.data.verifications_by_date) {
+      verificationsByDate.value = {
+        ...verificationsByDate.value,
+        ...res.data.verifications_by_date,
+      };
+    }
   } catch (e) {
     showToast('Gagal memuat riwayat pengiriman.', 'error');
   } finally {
@@ -1063,6 +1433,42 @@ const deleteOrder = async (order) => {
   }
 };
 
+const downloadPdfRekap = async () => {
+  downloadingPdf.value = true;
+  try {
+    const res = await api.get('/marketplace-orders/export-pdf', {
+      params: {
+        search: filters.search || undefined,
+        marketplace: filters.marketplace || undefined,
+        ekspedisi: filters.ekspedisi || undefined,
+        tanggal_dari: filters.tanggal_dari || undefined,
+        tanggal_sampai: filters.tanggal_sampai || undefined,
+      },
+      responseType: 'blob',
+    });
+
+    const dari = filters.tanggal_dari || todayStr();
+    const sampai = filters.tanggal_sampai || dari;
+    const filename = dari === sampai
+      ? `Rekap-Barang-Keluar-MP-${dari}.pdf`
+      : `Rekap-Barang-Keluar-MP-${dari}-sd-${sampai}.pdf`;
+
+    const blob = new Blob([res.data], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) {
+    showToast('Gagal mengunduh PDF rekap barang keluar.', 'error');
+  } finally {
+    downloadingPdf.value = false;
+  }
+};
+
 const downloadExcel = async () => {
   try {
     const res = await api.get('/marketplace-orders/export', {
@@ -1095,8 +1501,21 @@ const formatDate = (val) => {
   return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+const formatTimeWib = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+};
+
 onMounted(() => {
+  loadDailyVerification(todayDate.value);
   loadProducts();
   fetchOrders(1);
+  window.addEventListener('focus', syncDateRollover);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', syncDateRollover);
 });
 </script>

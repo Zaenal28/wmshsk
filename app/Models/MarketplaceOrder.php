@@ -27,6 +27,8 @@ class MarketplaceOrder extends Model
         'total_jumlah',
         'catatan',
         'pic',
+        'nama_packer',
+        'nama_penginput',
         'user_id',
     ];
 

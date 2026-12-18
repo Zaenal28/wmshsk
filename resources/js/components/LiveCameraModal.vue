@@ -5,15 +5,28 @@
       <div class="px-4 py-3 flex items-center justify-between border-b border-slate-800 text-white">
         <div>
           <h3 class="text-sm font-extrabold">{{ title || 'Live Kamera HD' }}</h3>
-          <p class="text-[11px] text-slate-400">Kamera belakang resolusi tinggi</p>
+          <p class="text-[11px] text-slate-400">
+            {{ activeFacingMode === 'user' ? 'Kamera depan (Selfie nuansa gudang)' : 'Kamera belakang resolusi tinggi' }}
+          </p>
         </div>
-        <button
-          @click="closeModal"
-          type="button"
-          class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold"
-        >
-          ✕
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button
+            @click="switchFacingMode"
+            type="button"
+            title="Ganti Kamera Depan / Belakang"
+            class="px-2.5 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold flex items-center gap-1"
+          >
+            <span>🔄</span>
+            <span>{{ activeFacingMode === 'user' ? 'Belakang' : 'Depan' }}</span>
+          </button>
+          <button
+            @click="closeModal"
+            type="button"
+            class="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold"
+          >
+            ✕
+          </button>
+        </div>
       </div>
 
       <!-- Video Preview -->
@@ -76,6 +89,7 @@ import { compressImage } from '../utils/imageHelper';
 const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: 'Ambil Foto' },
+  facingMode: { type: String, default: 'environment' },
 });
 
 const emit = defineEmits(['close', 'captured']);
@@ -85,6 +99,7 @@ const errorMsg = ref('');
 const torchSupported = ref(false);
 const torchOn = ref(false);
 const capturing = ref(false);
+const activeFacingMode = ref(props.facingMode || 'environment');
 
 let mediaStream = null;
 let videoTrack = null;
@@ -100,6 +115,7 @@ const stopCamera = () => {
 };
 
 const startCamera = async () => {
+  stopCamera();
   errorMsg.value = '';
   await nextTick();
 
@@ -111,7 +127,7 @@ const startCamera = async () => {
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({
       video: {
-        facingMode: { ideal: 'environment' },
+        facingMode: { ideal: activeFacingMode.value },
         width: { ideal: 1920 },
         height: { ideal: 1080 },
       },
@@ -130,8 +146,13 @@ const startCamera = async () => {
       }
     }
   } catch (err) {
-    errorMsg.value = err?.message || 'Izin kamera ditolak atau perangkat tidak memiliki kamera belakang.';
+    errorMsg.value = err?.message || 'Izin kamera ditolak atau perangkat tidak memiliki kamera yang dipilih.';
   }
+};
+
+const switchFacingMode = async () => {
+  activeFacingMode.value = activeFacingMode.value === 'user' ? 'environment' : 'user';
+  await startCamera();
 };
 
 const toggleTorch = async () => {
@@ -177,6 +198,7 @@ watch(
   () => props.open,
   (val) => {
     if (val) {
+      activeFacingMode.value = props.facingMode || 'environment';
       startCamera();
     } else {
       stopCamera();

@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Barang;
+use App\Models\MarketplaceDailyVerification;
 use App\Models\MarketplaceOrder;
 use App\Models\MarketplaceOrderItem;
+use App\Models\PerencanaanStok;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +33,108 @@ class MarketplaceOrderController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Ambil verifikasi petugas harian (Nama Packer, Nama Penginput Data, Foto Selfie Nuansa Gudang)
+     * Default tanggal hari ini — otomatis kosong/reset saat berganti hari besok.
+     */
+    public function getDailyVerification(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorizeMarketplace()) {
+            return $denied;
+        }
+
+        $tanggal = $request->query('tanggal')
+            ? Carbon::parse($request->query('tanggal'))->toDateString()
+            : now()->toDateString();
+
+        $verification = MarketplaceDailyVerification::whereDate('tanggal', $tanggal)->first();
+
+        return response()->json([
+            'success' => true,
+            'tanggal' => $tanggal,
+            'verified' => (bool) ($verification && $verification->nama_packer && $verification->nama_penginput && $verification->foto_selfie),
+            'data' => $verification,
+        ]);
+    }
+
+    /**
+     * Simpan / perbarui verifikasi petugas packing harian (khusus tanggal hari ini / tanggal yang dipilih)
+     */
+    public function saveDailyVerification(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorizeMarketplace()) {
+            return $denied;
+        }
+
+        $validated = $request->validate([
+            'tanggal' => 'nullable|date',
+            'nama_packer' => 'required|string|max:150',
+            'nama_penginput' => 'required|string|max:150',
+            'foto_selfie' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:8192',
+        ], [
+            'nama_packer.required' => 'Nama Packer wajib diisi.',
+            'nama_penginput.required' => 'Nama Penginput Data wajib diisi.',
+            'foto_selfie.image' => 'File foto selfie harus berupa gambar (JPG/PNG/WEBP).',
+        ]);
+
+        $tanggal = ! empty($validated['tanggal'])
+            ? Carbon::parse($validated['tanggal'])->toDateString()
+            : now()->toDateString();
+
+        $existing = MarketplaceDailyVerification::whereDate('tanggal', $tanggal)->first();
+
+        if (! $request->hasFile('foto_selfie') && ! $existing?->foto_selfie) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Foto selfie nuansa gudang wajib diambil untuk verifikasi petugas hari ini.',
+            ], 422);
+        }
+
+        $fotoSelfiePath = $existing?->foto_selfie;
+        if ($request->hasFile('foto_selfie')) {
+            if ($fotoSelfiePath && Storage::disk('public')->exists($fotoSelfiePath)) {
+                Storage::disk('public')->delete($fotoSelfiePath);
+            }
+            $folder = 'marketplace/verifikasi/' . Carbon::parse($tanggal)->format('Y/m');
+            $ext = $request->file('foto_selfie')->getClientOriginalExtension() ?: 'jpg';
+            $filename = 'selfie-' . $tanggal . '-' . time() . '-' . Str::random(4) . '.' . $ext;
+            $fotoSelfiePath = $request->file('foto_selfie')->storeAs($folder, $filename, 'public');
+        }
+
+        $user = Auth::guard('api')->user();
+        $namaPacker = trim($validated['nama_packer']);
+        $namaPenginput = trim($validated['nama_penginput']);
+
+        $verification = MarketplaceDailyVerification::updateOrCreate(
+            ['tanggal' => $tanggal],
+            [
+                'nama_packer' => $namaPacker,
+                'nama_penginput' => $namaPenginput,
+                'foto_selfie' => $fotoSelfiePath,
+                'waktu_verifikasi' => now(),
+                'user_id' => $user?->id,
+            ]
+        );
+
+        // Lengkapi data order pada tanggal yang sama yang belum memiliki nama packer/penginput
+        MarketplaceOrder::whereDate('tanggal', $tanggal)
+            ->where(function ($q) {
+                $q->whereNull('nama_packer')->orWhere('nama_packer', '');
+            })
+            ->update([
+                'nama_packer' => $namaPacker,
+                'nama_penginput' => $namaPenginput,
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Verifikasi petugas packing hari ini berhasil disimpan!',
+            'tanggal' => $tanggal,
+            'verified' => true,
+            'data' => $verification,
+        ]);
     }
 
     /**
@@ -137,6 +242,18 @@ class MarketplaceOrderController extends Controller
             'total_pcs' => (int) MarketplaceOrder::sum('total_jumlah'),
         ];
 
+        // Sertakan data verifikasi harian untuk tanggal-tanggal yang tampil di halaman + hari ini
+        $pageDates = collect($paginated->items())
+            ->map(fn ($o) => $o->tanggal ? $o->tanggal->toDateString() : null)
+            ->filter()
+            ->push($today)
+            ->unique()
+            ->values();
+
+        $verificationsByDate = MarketplaceDailyVerification::whereIn('tanggal', $pageDates)
+            ->get()
+            ->keyBy(fn ($v) => $v->tanggal->toDateString());
+
         return response()->json([
             'success' => true,
             'data' => $paginated->items(),
@@ -147,6 +264,7 @@ class MarketplaceOrderController extends Controller
                 'total' => $paginated->total(),
             ],
             'stats' => $stats,
+            'verifications_by_date' => $verificationsByDate,
         ]);
     }
 
@@ -168,6 +286,8 @@ class MarketplaceOrderController extends Controller
             'ekspedisi' => 'required|string|max:80',
             'no_resi' => 'required|string|max:120',
             'catatan' => 'nullable|string|max:1000',
+            'nama_packer' => 'nullable|string|max:150',
+            'nama_penginput' => 'nullable|string|max:150',
             'foto_resi' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:8192',
             'foto_barang' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:8192',
             'items' => 'required',
@@ -192,6 +312,12 @@ class MarketplaceOrderController extends Controller
         }
 
         $user = Auth::guard('api')->user();
+        $tanggalStr = Carbon::parse($validated['tanggal'])->toDateString();
+        $dailyVerification = MarketplaceDailyVerification::whereDate('tanggal', $tanggalStr)->first();
+
+        $namaPacker = trim((string) ($validated['nama_packer'] ?? '')) ?: ($dailyVerification?->nama_packer);
+        $namaPenginput = trim((string) ($validated['nama_penginput'] ?? '')) ?: ($dailyVerification?->nama_penginput ?: ($user?->name ?? 'Admin Marketplace'));
+
         $folder = 'marketplace/' . Carbon::parse($validated['tanggal'])->format('Y/m');
 
         $fotoResiPath = null;
@@ -208,7 +334,7 @@ class MarketplaceOrderController extends Controller
             $fotoBarangPath = $request->file('foto_barang')->storeAs($folder, $filename, 'public');
         }
 
-        $order = DB::transaction(function () use ($validated, $items, $noResi, $fotoResiPath, $fotoBarangPath, $user) {
+        $order = DB::transaction(function () use ($validated, $items, $noResi, $fotoResiPath, $fotoBarangPath, $user, $namaPacker, $namaPenginput) {
             $totalJumlah = collect($items)->sum('jumlah');
 
             $created = MarketplaceOrder::create([
@@ -223,7 +349,9 @@ class MarketplaceOrderController extends Controller
                 'foto_barang' => $fotoBarangPath,
                 'total_jumlah' => $totalJumlah,
                 'catatan' => ! empty($validated['catatan']) ? trim($validated['catatan']) : null,
-                'pic' => $user?->name ?? 'Admin Marketplace',
+                'pic' => $namaPenginput,
+                'nama_packer' => $namaPacker,
+                'nama_penginput' => $namaPenginput,
                 'user_id' => $user?->id,
             ]);
 
@@ -266,6 +394,8 @@ class MarketplaceOrderController extends Controller
             'ekspedisi' => 'required|string|max:80',
             'no_resi' => 'required|string|max:120',
             'catatan' => 'nullable|string|max:1000',
+            'nama_packer' => 'nullable|string|max:150',
+            'nama_penginput' => 'nullable|string|max:150',
             'foto_resi' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:8192',
             'foto_barang' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:8192',
             'items' => 'required',
@@ -302,7 +432,10 @@ class MarketplaceOrderController extends Controller
             $fotoBarangPath = $request->file('foto_barang')->storeAs($folder, $filename, 'public');
         }
 
-        DB::transaction(function () use ($order, $validated, $items, $noResi, $fotoResiPath, $fotoBarangPath) {
+        $namaPacker = trim((string) ($validated['nama_packer'] ?? '')) ?: $order->nama_packer;
+        $namaPenginput = trim((string) ($validated['nama_penginput'] ?? '')) ?: $order->nama_penginput;
+
+        DB::transaction(function () use ($order, $validated, $items, $noResi, $fotoResiPath, $fotoBarangPath, $namaPacker, $namaPenginput) {
             $order->update([
                 'tanggal' => $validated['tanggal'],
                 'nama_penerima' => trim($validated['nama_penerima']),
@@ -315,6 +448,8 @@ class MarketplaceOrderController extends Controller
                 'foto_barang' => $fotoBarangPath,
                 'total_jumlah' => collect($items)->sum('jumlah'),
                 'catatan' => ! empty($validated['catatan']) ? trim($validated['catatan']) : null,
+                'nama_packer' => $namaPacker,
+                'nama_penginput' => $namaPenginput,
             ]);
 
             $order->items()->delete();
@@ -421,6 +556,8 @@ class MarketplaceOrderController extends Controller
                 . '<td>' . (int) $o->total_jumlah . '</td>'
                 . '<td>' . ($o->foto_resi ? 'Ada' : '-') . '</td>'
                 . '<td>' . ($o->foto_barang ? 'Ada' : '-') . '</td>'
+                . '<td style="text-align:left;">' . e($o->nama_packer ?: '-') . '</td>'
+                . '<td style="text-align:left;">' . e($o->nama_penginput ?: ($o->pic ?: '-')) . '</td>'
                 . '<td style="text-align:left;">' . e($o->catatan ?: '-') . '</td>'
                 . '</tr>';
         }
@@ -430,17 +567,195 @@ class MarketplaceOrderController extends Controller
             . 'th,td{border:1px solid #000;padding:5px 7px;text-align:center;vertical-align:middle;}'
             . 'th{background-color:#E2EFDA;font-weight:bold;}'
             . '</style></head><body><table>'
-            . '<tr><td colspan="13" style="font-size:14pt;font-weight:bold;border:none;padding:10px;">DATA PENGIRIMAN MARKETPLACE</td></tr>'
+            . '<tr><td colspan="15" style="font-size:14pt;font-weight:bold;border:none;padding:10px;">DATA PENGIRIMAN MARKETPLACE</td></tr>'
             . '<thead><tr>'
             . '<th>No</th><th>Tanggal</th><th>No. Resi</th><th>Marketplace</th><th>Ekspedisi</th>'
             . '<th>Nama Penerima</th><th>Kota</th><th>Alamat</th><th>Daftar Barang</th><th>Total Qty</th>'
-            . '<th>Foto Resi</th><th>Foto Barang</th><th>Catatan</th>'
+            . '<th>Foto Resi</th><th>Foto Barang</th><th>Nama Packer</th><th>Penginput Data</th><th>Catatan</th>'
             . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table></body></html>';
 
         $filename = 'Data-Marketplace-' . now()->format('Y-m-d') . '.xls';
 
         return response($html, 200, [
             'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    /**
+     * Download PDF Rekap Barang Keluar Marketplace (default: hari ini, atau sesuai filter tanggal di Riwayat)
+     * Format tabel: No | Nama Barang | Jumlah | Marketplace
+     * - 1 marketplace: "Shopee"
+     * - >1 marketplace untuk barang yang sama: "Shopee (1), TikTok Shop (1)"
+     */
+    public function exportPdf(Request $request)
+    {
+        if ($denied = $this->authorizeMarketplace()) {
+            return $denied;
+        }
+
+        $singleTanggal = trim((string) $request->query('tanggal', ''));
+        $dari = trim((string) $request->query('tanggal_dari', ''));
+        $sampai = trim((string) $request->query('tanggal_sampai', ''));
+
+        // Default ke hari ini apabila user tidak memilih rentang tanggal
+        if ($singleTanggal !== '') {
+            $dari = Carbon::parse($singleTanggal)->toDateString();
+            $sampai = $dari;
+        } elseif ($dari === '' && $sampai === '') {
+            $dari = now()->toDateString();
+            $sampai = $dari;
+        } elseif ($dari !== '' && $sampai === '') {
+            $dari = Carbon::parse($dari)->toDateString();
+            $sampai = $dari;
+        } elseif ($dari === '' && $sampai !== '') {
+            $sampai = Carbon::parse($sampai)->toDateString();
+            $dari = $sampai;
+        } else {
+            $dari = Carbon::parse($dari)->toDateString();
+            $sampai = Carbon::parse($sampai)->toDateString();
+        }
+
+        $query = MarketplaceOrder::query()
+            ->with('items')
+            ->whereDate('tanggal', '>=', $dari)
+            ->whereDate('tanggal', '<=', $sampai)
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('id', 'asc');
+
+        $filterParts = [];
+        if ($search = trim((string) $request->query('search', ''))) {
+            $term = "%{$search}%";
+            $query->where(function ($q) use ($term) {
+                $q->where('no_resi', 'like', $term)
+                    ->orWhere('nama_penerima', 'like', $term)
+                    ->orWhere('kota', 'like', $term)
+                    ->orWhere('marketplace', 'like', $term)
+                    ->orWhere('ekspedisi', 'like', $term)
+                    ->orWhereHas('items', fn ($sub) => $sub->where('nama_barang', 'like', $term));
+            });
+            $filterParts[] = "Cari: {$search}";
+        }
+        if ($mp = trim((string) $request->query('marketplace', ''))) {
+            $query->where('marketplace', $mp);
+            $filterParts[] = "Marketplace: {$mp}";
+        }
+        if ($eksp = trim((string) $request->query('ekspedisi', ''))) {
+            $query->where('ekspedisi', $eksp);
+            $filterParts[] = "Ekspedisi: {$eksp}";
+        }
+
+        $orders = $query->get();
+
+        // Agregasi per nama barang + rincian per marketplace
+        $agg = [];
+        foreach ($orders as $order) {
+            $mpName = trim((string) ($order->marketplace ?: '-'));
+            $mpKey = strtolower($mpName);
+
+            foreach ($order->items as $it) {
+                $nama = trim((string) $it->nama_barang);
+                $qty = (int) $it->jumlah;
+                if ($nama === '' || $qty <= 0) {
+                    continue;
+                }
+
+                $itemKey = strtolower($nama);
+                if (! isset($agg[$itemKey])) {
+                    $agg[$itemKey] = [
+                        'nama_barang' => $nama,
+                        'jumlah' => 0,
+                        'marketplaces' => [],
+                    ];
+                }
+
+                $agg[$itemKey]['jumlah'] += $qty;
+                if (! isset($agg[$itemKey]['marketplaces'][$mpKey])) {
+                    $agg[$itemKey]['marketplaces'][$mpKey] = [
+                        'label' => $mpName,
+                        'qty' => 0,
+                    ];
+                }
+                $agg[$itemKey]['marketplaces'][$mpKey]['qty'] += $qty;
+            }
+        }
+
+        $items = [];
+        foreach ($agg as $row) {
+            $mps = array_values($row['marketplaces']);
+            // Jika hanya 1 marketplace -> tampilkan nama marketplace saja (contoh: Shopee)
+            // Jika beda-beda marketplace -> tampilkan dengan jumlah masing-masing (contoh: Shopee (1), TikTok Shop (1))
+            if (count($mps) === 1) {
+                $mpLabel = $mps[0]['label'];
+            } else {
+                usort($mps, fn ($a, $b) => ($b['qty'] <=> $a['qty']) ?: strcasecmp($a['label'], $b['label']));
+                $mpLabel = implode(', ', array_map(fn ($m) => "{$m['label']} ({$m['qty']})", $mps));
+            }
+
+            $items[] = [
+                'nama_barang' => $row['nama_barang'],
+                'jumlah' => (int) $row['jumlah'],
+                'marketplace_label' => $mpLabel,
+            ];
+        }
+
+        usort($items, fn ($a, $b) => strnatcasecmp(
+            PerencanaanStok::getSortKeyNama($a['nama_barang']),
+            PerencanaanStok::getSortKeyNama($b['nama_barang'])
+        ));
+
+        // Ambil data verifikasi harian untuk tanggal target
+        $verification = ($dari === $sampai)
+            ? MarketplaceDailyVerification::whereDate('tanggal', $dari)->first()
+            : MarketplaceDailyVerification::whereDate('tanggal', '>=', $dari)
+                ->whereDate('tanggal', '<=', $sampai)
+                ->latest('tanggal')
+                ->first();
+
+        $packers = $orders->pluck('nama_packer')->filter()->unique()->values();
+        if ($verification?->nama_packer && ! $packers->contains($verification->nama_packer)) {
+            $packers->prepend($verification->nama_packer);
+        }
+        $penginputs = $orders->pluck('nama_penginput')->filter()->unique()->values();
+        if ($verification?->nama_penginput && ! $penginputs->contains($verification->nama_penginput)) {
+            $penginputs->prepend($verification->nama_penginput);
+        }
+
+        $bulanIndo = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $fmtIndo = function (string $d) use ($bulanIndo): string {
+            $c = Carbon::parse($d);
+            return $c->format('d') . ' ' . ($bulanIndo[(int) $c->format('n')] ?? $c->format('M')) . ' ' . $c->format('Y');
+        };
+
+        $periodeLabel = ($dari === $sampai)
+            ? $fmtIndo($dari)
+            : ($fmtIndo($dari) . ' s/d ' . $fmtIndo($sampai));
+
+        $totalPaket = $orders->count();
+        $totalPcs = (int) collect($items)->sum('jumlah');
+
+        $pdf = Pdf::loadView('pdf.rekap-barang-keluar-marketplace', [
+            'periodeLabel' => $periodeLabel,
+            'items' => $items,
+            'totalPaket' => $totalPaket,
+            'totalPcs' => $totalPcs,
+            'verification' => $verification,
+            'packerLabel' => $packers->isNotEmpty() ? $packers->implode(', ') : '-',
+            'penginputLabel' => $penginputs->isNotEmpty() ? $penginputs->implode(', ') : '-',
+            'filterInfo' => implode(' | ', $filterParts),
+        ])->setPaper('a4', 'portrait');
+
+        $filename = ($dari === $sampai)
+            ? "Rekap-Barang-Keluar-MP-{$dari}.pdf"
+            : "Rekap-Barang-Keluar-MP-{$dari}-sd-{$sampai}.pdf";
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'max-age=0',
         ]);
