@@ -43,6 +43,7 @@ Route::middleware('auth:api')->group(function () {
     // Khusus Akun Marketplace (Packing, Verifikasi Harian Packer, Bukti Foto Resi & Barang, Scan Barcode Resi, PDF Rekap)
     Route::get('marketplace-orders/daily-verification', [MarketplaceOrderController::class, 'getDailyVerification']);
     Route::post('marketplace-orders/daily-verification', [MarketplaceOrderController::class, 'saveDailyVerification']);
+    Route::get('marketplace-orders/wilayah', [MarketplaceOrderController::class, 'wilayah']);
     Route::get('marketplace-orders/products', [MarketplaceOrderController::class, 'products']);
     Route::get('marketplace-orders/check-resi', [MarketplaceOrderController::class, 'checkResi']);
     Route::get('marketplace-orders/export', [MarketplaceOrderController::class, 'export']);

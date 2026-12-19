@@ -256,8 +256,8 @@
       </div>
 
       <!-- LANGKAH 1: SCAN RESI & INPUT DATA PEMBELI -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-visible relative z-40">
+        <div class="px-4 sm:px-5 py-3.5 bg-slate-50 border-b border-slate-200 rounded-t-2xl">
           <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
             1. Scan Barcode Resi &amp; Data Pembeli
           </h2>
@@ -369,15 +369,58 @@
               />
             </div>
 
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Kota / Kabupaten <span class="text-rose-500">*</span></label>
-              <input
-                v-model="form.kota"
-                required
-                type="text"
-                placeholder="Contoh: Cianjur"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 text-xs sm:text-sm font-semibold outline-none"
-              />
+            <div class="relative">
+              <label class="block font-bold text-slate-700 mb-1">Kota / Kabupaten / Kecamatan <span class="text-rose-500">*</span></label>
+              <div class="relative">
+                <input
+                  v-model="form.kota"
+                  @focus="onWilayahFocus"
+                  @input="onWilayahInput"
+                  @blur="closeWilayahDropdownDelayed"
+                  required
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Cari kota / kabupaten / kecamatan (contoh: Cianjur, Cipanas)..."
+                  class="w-full px-3.5 py-2.5 pr-9 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm font-semibold outline-none"
+                />
+                <span class="absolute inset-y-0 right-3 flex items-center text-slate-400 pointer-events-none text-xs">
+                  {{ loadingWilayah ? '⏳' : '🔍' }}
+                </span>
+              </div>
+
+              <!-- Dropdown Hasil Pencarian Kota & Kecamatan (api-wilayah-indonesia) -->
+              <div
+                v-if="showWilayahDropdown"
+                class="absolute z-50 left-0 right-0 mt-1 max-h-72 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-2xl divide-y divide-slate-100"
+              >
+                <div v-if="loadingWilayah" class="px-3.5 py-3 text-center text-xs text-slate-500">
+                  Mencari kota &amp; kecamatan...
+                </div>
+                <template v-else-if="wilayahOptions.length > 0">
+                  <button
+                    v-for="(w, idx) in wilayahOptions"
+                    :key="`${w.type}-${w.label}-${idx}`"
+                    type="button"
+                    @mousedown.prevent="selectWilayahOption(w)"
+                    class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <div class="min-w-0">
+                      <div class="font-bold text-slate-900 truncate">{{ w.label }}</div>
+                    </div>
+                    <span
+                      class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                      :class="w.type === 'kota'
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'bg-purple-100 text-purple-700'"
+                    >
+                      {{ w.type === 'kota' ? 'Kota / Kab' : 'Kecamatan' }}
+                    </span>
+                  </button>
+                </template>
+                <div v-else class="px-3.5 py-3 text-center text-xs text-slate-400">
+                  Tidak ada kota/kecamatan cocok — Anda tetap bisa mengetik manual.
+                </div>
+              </div>
             </div>
           </div>
 
@@ -586,18 +629,18 @@
             </div>
           </div>
 
-          <!-- SLOT 2: FOTO BARANG-BARANG -->
+          <!-- SLOT 2: FOTO RESI DAN BARANG-BARANG -->
           <div class="rounded-2xl border border-slate-200 p-3.5 space-y-3 bg-slate-50/50">
             <div class="flex items-center justify-between">
-              <div class="text-xs font-extrabold text-slate-800">📦 Foto 2: Foto Barang-Barang</div>
+              <div class="text-xs font-extrabold text-slate-800">📦 Foto 2: Foto Resi dan Barang-Barang</div>
               <span v-if="fotoBarangSizeKb" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
                 ✓ {{ fotoBarangSizeKb }} KB
               </span>
             </div>
 
-            <!-- Preview Foto Barang -->
+            <!-- Preview Foto Resi dan Barang-Barang -->
             <div v-if="fotoBarangPreview" class="relative rounded-xl overflow-hidden border border-slate-200 bg-black aspect-[4/3]">
-              <img :src="fotoBarangPreview" alt="Preview Foto Barang" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoBarangPreview" />
+              <img :src="fotoBarangPreview" alt="Preview Foto Resi dan Barang-Barang" class="w-full h-full object-contain cursor-pointer" @click="lightboxUrl = fotoBarangPreview" />
               <button
                 type="button"
                 @click="clearPhoto('barang')"
@@ -608,7 +651,7 @@
             </div>
             <div v-else class="rounded-xl border-2 border-dashed border-slate-300 bg-white aspect-[4/3] flex flex-col items-center justify-center text-slate-400 text-xs gap-1 p-4 text-center">
               <span class="text-2xl">📦</span>
-              <span class="font-semibold text-slate-500">Belum ada Foto Barang</span>
+              <span class="font-semibold text-slate-500">Belum ada Foto Resi dan Barang-Barang</span>
             </div>
 
             <!-- Tombol Ambil Foto Barang -->
@@ -791,15 +834,6 @@
           <!-- Kanan: Thumbnail Foto (Resi, Barang, Selfie Verifikasi Harian) + Aksi -->
           <div class="flex items-center justify-between lg:justify-end gap-3 shrink-0">
             <div class="flex items-center gap-2">
-              <div v-if="getOrderSelfieUrl(order)" class="text-center">
-                <img
-                  :src="getOrderSelfieUrl(order)"
-                  alt="Selfie Gudang"
-                  @click="lightboxUrl = getOrderSelfieUrl(order)"
-                  class="w-16 h-16 rounded-xl object-cover border-2 border-emerald-300 cursor-pointer hover:opacity-80 shadow-2xs"
-                />
-                <div class="text-[9px] font-bold text-emerald-700 mt-0.5">Selfie Gudang</div>
-              </div>
               <div v-if="order.foto_resi_url" class="text-center">
                 <img
                   :src="order.foto_resi_url"
@@ -812,11 +846,11 @@
               <div v-if="order.foto_barang_url" class="text-center">
                 <img
                   :src="order.foto_barang_url"
-                  alt="Foto Barang"
+                  alt="Foto Resi dan Barang-Barang"
                   @click="lightboxUrl = order.foto_barang_url"
                   class="w-16 h-16 rounded-xl object-cover border border-slate-300 cursor-pointer hover:opacity-80 shadow-2xs"
                 />
-                <div class="text-[9px] font-bold text-slate-500 mt-0.5">Foto Barang</div>
+                <div class="text-[9px] font-bold text-slate-500 mt-0.5">Resi &amp; Barang</div>
               </div>
             </div>
 
@@ -923,8 +957,52 @@ const showToast = (message, type = 'success') => {
 };
 
 // Presets cepat
-const marketplacePresets = ['Shopee', 'Tokopedia', 'TikTok Shop', 'Lazada', 'WhatsApp'];
+const marketplacePresets = ['Shopee', 'SPX Instant', 'Tokopedia', 'TikTok Shop', 'Lazada', 'WhatsApp'];
 const ekspedisiPresets = ['SPX', 'J&T', 'JNE', 'SiCepat', 'AnterAja', 'ID Express', 'Ninja'];
+
+// Pencarian Kota/Kabupaten & Kecamatan (sumber: emsifa/api-wilayah-indonesia)
+const wilayahOptions = ref([]);
+const showWilayahDropdown = ref(false);
+const loadingWilayah = ref(false);
+let wilayahTimer = null;
+
+const fetchWilayah = async (keyword = '') => {
+  loadingWilayah.value = true;
+  try {
+    const res = await api.get('/marketplace-orders/wilayah', {
+      params: { q: keyword.trim() || undefined, limit: 35 },
+    });
+    wilayahOptions.value = res.data.data || [];
+  } catch (e) {
+    wilayahOptions.value = [];
+  } finally {
+    loadingWilayah.value = false;
+  }
+};
+
+const onWilayahFocus = () => {
+  showWilayahDropdown.value = true;
+  fetchWilayah(form.kota || '');
+};
+
+const onWilayahInput = () => {
+  showWilayahDropdown.value = true;
+  clearTimeout(wilayahTimer);
+  wilayahTimer = setTimeout(() => {
+    fetchWilayah(form.kota || '');
+  }, 180);
+};
+
+const selectWilayahOption = (item) => {
+  form.kota = item.label;
+  showWilayahDropdown.value = false;
+};
+
+const closeWilayahDropdownDelayed = () => {
+  setTimeout(() => {
+    showWilayahDropdown.value = false;
+  }, 160);
+};
 
 // Master produk (read-only untuk dropdown nama barang)
 const products = ref([]);
@@ -1002,7 +1080,7 @@ const liveCameraTarget = ref('resi');
 const liveCameraTitle = computed(() => {
   if (liveCameraTarget.value === 'selfie') return 'Live Kamera — Foto Selfie Nuansa Gudang';
   if (liveCameraTarget.value === 'resi') return 'Live Kamera — Foto Resi';
-  return 'Live Kamera — Foto Barang-Barang';
+  return 'Live Kamera — Foto Resi dan Barang-Barang';
 });
 const lightboxUrl = ref('');
 const duplicateWarning = ref('');

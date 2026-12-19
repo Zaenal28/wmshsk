@@ -138,6 +138,111 @@ class MarketplaceOrderController extends Controller
     }
 
     /**
+     * Pencarian Kota/Kabupaten dan Kecamatan seluruh Indonesia (sumber: emsifa/api-wilayah-indonesia)
+     */
+    public function wilayah(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorizeMarketplace()) {
+            return $denied;
+        }
+
+        static $wilayahData = null;
+        if ($wilayahData === null) {
+            $path = database_path('data/wilayah_kota_kecamatan.json');
+            $wilayahData = file_exists($path)
+                ? (json_decode((string) file_get_contents($path), true) ?: [])
+                : [];
+        }
+
+        $q = mb_strtolower(trim((string) $request->query('q', '')), 'UTF-8');
+        $limit = min(max((int) $request->query('limit', 35), 5), 60);
+
+        // Jika belum mengetik keyword, tampilkan daftar kota/kabupaten populer terlebih dahulu
+        if ($q === '') {
+            $defaults = [
+                'cianjur', 'purwakarta', 'bandung', 'bandung barat', 'cimahi', 'sukabumi',
+                'bogor', 'bekasi', 'depok', 'karawang', 'subang', 'garut', 'tasikmalaya',
+                'jakarta selatan', 'jakarta pusat', 'jakarta barat', 'jakarta timur', 'jakarta utara',
+                'tangerang', 'tangerang selatan', 'semarang', 'surabaya', 'yogyakarta',
+            ];
+            $results = [];
+            foreach ($wilayahData as $row) {
+                if (($row['t'] ?? '') !== 'k') {
+                    continue;
+                }
+                $nameLower = mb_strtolower((string) ($row['n'] ?? ''), 'UTF-8');
+                if (in_array($nameLower, $defaults, true)) {
+                    $results[] = [
+                        'type' => 'kota',
+                        'nama' => $row['n'],
+                        'label' => $row['l'],
+                        'kota' => $row['l'],
+                    ];
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => array_slice($results, 0, $limit),
+            ]);
+        }
+
+        $tokens = array_values(array_filter(preg_split('/[\s,]+/', $q)));
+        $scored = [];
+
+        foreach ($wilayahData as $row) {
+            $haystack = (string) ($row['s'] ?? '');
+            $allMatch = true;
+            foreach ($tokens as $tok) {
+                if (! str_contains($haystack, $tok)) {
+                    $allMatch = false;
+                    break;
+                }
+            }
+            if (! $allMatch) {
+                continue;
+            }
+
+            $nameLower = mb_strtolower((string) ($row['n'] ?? ''), 'UTF-8');
+            $isKota = ($row['t'] ?? '') === 'k';
+
+            // Urutan relevansi: exact nama > prefix nama > Kota/Kab > Kecamatan
+            $score = 100;
+            if ($nameLower === $q) {
+                $score = $isKota ? 1 : 2;
+            } elseif (str_starts_with($nameLower, $q)) {
+                $score = $isKota ? 10 : 15;
+            } elseif ($isKota) {
+                $score = 30;
+            } else {
+                $score = 50;
+            }
+
+            $scored[] = [
+                'score' => $score,
+                'type' => $isKota ? 'kota' : 'kecamatan',
+                'nama' => $row['n'],
+                'label' => $row['l'],
+                'kota' => $isKota ? $row['l'] : ($row['k'] ?? ''),
+            ];
+        }
+
+        usort($scored, fn ($a, $b) => ($a['score'] <=> $b['score']) ?: strcasecmp($a['label'], $b['label']));
+
+        $final = array_map(fn ($r) => [
+            'type' => $r['type'],
+            'nama' => $r['nama'],
+            'label' => $r['label'],
+            'kota' => $r['kota'],
+        ], array_slice($scored, 0, $limit));
+
+        return response()->json([
+            'success' => true,
+            'data' => $final,
+        ]);
+    }
+
+    /**
      * Daftar master produk untuk dipilih saat packing (hanya baca, tidak memotong stok gudang)
      */
     public function products(Request $request): JsonResponse
@@ -537,6 +642,11 @@ class MarketplaceOrderController extends Controller
 
         $orders = $query->get();
 
+        $verifByDate = MarketplaceDailyVerification::whereIn(
+            'tanggal',
+            $orders->map(fn ($o) => $o->tanggal?->toDateString())->filter()->unique()->values()
+        )->get()->keyBy(fn ($v) => $v->tanggal->toDateString());
+
         $rowsHtml = '';
         foreach ($orders as $idx => $o) {
             $barangStr = $o->items
@@ -556,8 +666,8 @@ class MarketplaceOrderController extends Controller
                 . '<td>' . (int) $o->total_jumlah . '</td>'
                 . '<td>' . ($o->foto_resi ? 'Ada' : '-') . '</td>'
                 . '<td>' . ($o->foto_barang ? 'Ada' : '-') . '</td>'
-                . '<td style="text-align:left;">' . e($o->nama_packer ?: '-') . '</td>'
-                . '<td style="text-align:left;">' . e($o->nama_penginput ?: ($o->pic ?: '-')) . '</td>'
+                . '<td style="text-align:left;">' . e($o->nama_packer ?: ($verifByDate[$o->tanggal?->toDateString()]->nama_packer ?? '-')) . '</td>'
+                . '<td style="text-align:left;">' . e($o->nama_penginput ?: ($verifByDate[$o->tanggal?->toDateString()]->nama_penginput ?? ($o->pic ?: '-'))) . '</td>'
                 . '<td style="text-align:left;">' . e($o->catatan ?: '-') . '</td>'
                 . '</tr>';
         }
@@ -571,7 +681,7 @@ class MarketplaceOrderController extends Controller
             . '<thead><tr>'
             . '<th>No</th><th>Tanggal</th><th>No. Resi</th><th>Marketplace</th><th>Ekspedisi</th>'
             . '<th>Nama Penerima</th><th>Kota</th><th>Alamat</th><th>Daftar Barang</th><th>Total Qty</th>'
-            . '<th>Foto Resi</th><th>Foto Barang</th><th>Nama Packer</th><th>Penginput Data</th><th>Catatan</th>'
+            . '<th>Foto Resi</th><th>Foto Resi &amp; Barang</th><th>Packer</th><th>Input</th><th>Catatan</th>'
             . '</tr></thead><tbody>' . $rowsHtml . '</tbody></table></body></html>';
 
         $filename = 'Data-Marketplace-' . now()->format('Y-m-d') . '.xls';
@@ -739,9 +849,21 @@ class MarketplaceOrderController extends Controller
         $totalPaket = $orders->count();
         $totalPcs = (int) collect($items)->sum('jumlah');
 
+        // Rincian per pesanan (siapa packer & penginput tiap resi)
+        $orderDetails = $orders->map(fn ($o) => [
+            'tanggal' => $o->tanggal ? $o->tanggal->format('d/m/Y') : '-',
+            'no_resi' => $o->no_resi,
+            'marketplace' => $o->marketplace,
+            'nama_penerima' => $o->nama_penerima,
+            'barang' => $o->items->map(fn ($it) => $it->nama_barang . ' (' . (int) $it->jumlah . ')')->implode(', '),
+            'nama_packer' => $o->nama_packer ?: ($verification?->nama_packer ?: '-'),
+            'nama_penginput' => $o->nama_penginput ?: ($o->pic ?: '-'),
+        ])->values()->all();
+
         $pdf = Pdf::loadView('pdf.rekap-barang-keluar-marketplace', [
             'periodeLabel' => $periodeLabel,
             'items' => $items,
+            'orderDetails' => $orderDetails,
             'totalPaket' => $totalPaket,
             'totalPcs' => $totalPcs,
             'verification' => $verification,

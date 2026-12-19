@@ -277,6 +277,34 @@
         @endif
     </table>
 
+    @if (!empty($orderDetails))
+        <div style="font-size: 11.5px; font-weight: bold; margin: 4px 0 6px 0;">RINCIAN PACKING PER PESANAN</div>
+        <table class="items-table">
+            <thead>
+                <tr>
+                    <th style="width: 5%;">NO</th>
+                    <th style="width: 18%;">NO. RESI</th>
+                    <th style="width: 12%;">MARKETPLACE</th>
+                    <th style="width: 31%;">BARANG</th>
+                    <th style="width: 17%;">PACKER</th>
+                    <th style="width: 17%;">INPUT</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($orderDetails as $i => $od)
+                    <tr>
+                        <td class="text-center">{{ $i + 1 }}</td>
+                        <td class="text-left" style="font-family: monospace; font-size: 9.5px;">{{ $od['no_resi'] }}</td>
+                        <td class="text-left">{{ $od['marketplace'] }}</td>
+                        <td class="text-left" style="font-size: 9.5px;">{{ $od['barang'] }}</td>
+                        <td class="text-left font-bold">{{ $od['nama_packer'] }}</td>
+                        <td class="text-left font-bold">{{ $od['nama_penginput'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <table class="signature-table">
         <tr>
             <td>
