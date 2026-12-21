@@ -20,7 +20,8 @@
     @endphp
 
     <!-- BAGIAN 1: INPUT BARANG MASUK BARU (TAMBAH JUMLAH & EXPIRED BARU PADA 1 RAK YANG SAMA) -->
-    <div class="rounded-2xl bg-white dark:bg-gray-900 shadow-sm ring-1 ring-teal-200 dark:ring-teal-800/60 overflow-hidden mb-6 antialiased">
+    <div x-data="{ stokAwal: {{ (int) $stokSaatIni }}, satuan: @js($barang->satuan ?: 'Pcs'), qty: @js($masuk_jumlah) }"
+         class="rounded-2xl bg-white dark:bg-gray-900 shadow-sm ring-1 ring-teal-200 dark:ring-teal-800/60 overflow-hidden mb-6 antialiased">
         <div class="px-6 py-4 bg-teal-50/80 dark:bg-teal-950/30 border-b border-teal-200/80 dark:border-teal-800/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
                 <h3 class="text-sm font-extrabold text-teal-900 dark:text-teal-200 flex items-center gap-2">
@@ -39,7 +40,10 @@
                 <span class="text-teal-500 font-bold">→</span>
                 <div>
                     <span class="text-teal-700 dark:text-teal-400 font-semibold">Menjadi:</span>
-                    <span class="font-black text-teal-700 dark:text-teal-400 ml-1 tabular-nums">{{ number_format($stokSesudahPreview) }} {{ $barang->satuan ?: 'Pcs' }}</span>
+                    <span class="font-black text-teal-700 dark:text-teal-400 ml-1 tabular-nums"
+                          x-text="(stokAwal + Math.max(0, parseInt(qty, 10) || 0)).toLocaleString('id-ID') + ' ' + satuan">
+                        {{ number_format($stokSesudahPreview) }} {{ $barang->satuan ?: 'Pcs' }}
+                    </span>
                 </div>
             </div>
         </div>
@@ -52,7 +56,9 @@
                     </label>
                     <input type="number"
                            min="1"
-                           wire:model.live="masuk_jumlah"
+                           step="1"
+                           wire:model="masuk_jumlah"
+                           x-on:input="qty = $event.target.value"
                            placeholder="Contoh: 100"
                            class="w-full text-xs font-bold rounded-xl border-teal-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-2 px-3 focus:ring-teal-500" />
                 </div>

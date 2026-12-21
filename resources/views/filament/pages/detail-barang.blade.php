@@ -379,7 +379,9 @@
                     </button>
                 </div>
 
-                <form wire:submit.prevent="simpanBarangMasuk" class="p-6 space-y-4 text-xs">
+                <form wire:submit.prevent="simpanBarangMasuk"
+                      x-data="{ stokAwal: {{ (int) $barang->jumlah }}, satuan: @js($barang->satuan ?: 'Pcs'), qty: @js($masukJumlahBaru) }"
+                      class="p-6 space-y-4 text-xs">
                     <div class="grid grid-cols-3 gap-2.5 p-3 rounded-xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700 text-center">
                         <div>
                             <div class="text-[10px] font-bold text-gray-500 uppercase">Stok Sekarang</div>
@@ -395,7 +397,8 @@
                         </div>
                         <div>
                             <div class="text-[10px] font-bold text-teal-700 dark:text-teal-400 uppercase">Stok Setelah Masuk</div>
-                            <div class="text-base font-black text-teal-700 dark:text-teal-400 tabular-nums mt-0.5">
+                            <div class="text-base font-black text-teal-700 dark:text-teal-400 tabular-nums mt-0.5"
+                                 x-text="(stokAwal + Math.max(0, parseInt(qty, 10) || 0)).toLocaleString('id-ID') + ' ' + satuan">
                                 {{ number_format($previewTotal) }} {{ $barang->satuan ?: 'Pcs' }}
                             </div>
                         </div>
@@ -408,7 +411,9 @@
                             </label>
                             <input type="number"
                                    min="1"
-                                   wire:model.live="masukJumlahBaru"
+                                   step="1"
+                                   wire:model="masukJumlahBaru"
+                                   x-on:input="qty = $event.target.value"
                                    placeholder="Contoh: 100"
                                    class="w-full text-xs font-bold rounded-xl border-teal-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white py-2 px-3 focus:ring-teal-500" />
                         </div>
