@@ -44,6 +44,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('marketplace-orders/daily-verification', [MarketplaceOrderController::class, 'getDailyVerification']);
     Route::post('marketplace-orders/daily-verification', [MarketplaceOrderController::class, 'saveDailyVerification']);
     Route::get('marketplace-orders/wilayah', [MarketplaceOrderController::class, 'wilayah']);
+    Route::get('marketplace-orders/recipients', [MarketplaceOrderController::class, 'recipients']);
     Route::get('marketplace-orders/products', [MarketplaceOrderController::class, 'products']);
     Route::get('marketplace-orders/check-resi', [MarketplaceOrderController::class, 'checkResi']);
     Route::get('marketplace-orders/export', [MarketplaceOrderController::class, 'export']);

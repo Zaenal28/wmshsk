@@ -358,15 +358,41 @@
 
           <!-- Nama Penerima & Kota -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
+            <div class="relative">
               <label class="block font-bold text-slate-700 mb-1">Nama Penerima <span class="text-rose-500">*</span></label>
               <input
                 v-model="form.nama_penerima"
+                @focus="onRecipientFocus"
+                @input="onRecipientInput"
+                @blur="closeRecipientDropdownDelayed"
                 required
                 type="text"
-                placeholder="Contoh: Siti"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 text-xs sm:text-sm font-semibold outline-none"
+                autocomplete="off"
+                placeholder="Contoh: Siti (otomatis muncul saran dari riwayat)"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs sm:text-sm font-semibold outline-none"
               />
+
+              <!-- Dropdown Saran Nama Penerima dari Riwayat Input -->
+              <div
+                v-if="showRecipientDropdown && recipientOptions.length > 0"
+                class="absolute z-50 left-0 right-0 mt-1 max-h-64 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-2xl divide-y divide-slate-100"
+              >
+                <button
+                  v-for="(rec, rIdx) in recipientOptions"
+                  :key="`${rec.nama_penerima}-${rIdx}`"
+                  type="button"
+                  @mousedown.prevent="selectRecipientOption(rec)"
+                  class="w-full text-left px-3.5 py-2.5 hover:bg-blue-50 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">{{ rec.nama_penerima }}</div>
+                    <div v-if="rec.kota" class="text-[10px] text-slate-500 truncate">{{ rec.kota }}</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                    {{ rec.order_count }}x order
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div class="relative">
@@ -1001,6 +1027,65 @@ const selectWilayahOption = (item) => {
 const closeWilayahDropdownDelayed = () => {
   setTimeout(() => {
     showWilayahDropdown.value = false;
+  }, 160);
+};
+
+// Autocomplete Nama Penerima dari riwayat input sebelumnya
+const recipientOptions = ref([]);
+const showRecipientDropdown = ref(false);
+let recipientTimer = null;
+
+const fetchRecipients = async (keyword = '') => {
+  const q = keyword.trim();
+  if (!q) {
+    recipientOptions.value = [];
+    showRecipientDropdown.value = false;
+    return;
+  }
+  try {
+    const res = await api.get('/marketplace-orders/recipients', {
+      params: { q, limit: 20 },
+    });
+    recipientOptions.value = res.data.data || [];
+    showRecipientDropdown.value = recipientOptions.value.length > 0;
+  } catch (e) {
+    recipientOptions.value = [];
+  }
+};
+
+const onRecipientFocus = () => {
+  if ((form.nama_penerima || '').trim().length > 0) {
+    fetchRecipients(form.nama_penerima);
+  }
+};
+
+const onRecipientInput = () => {
+  const q = (form.nama_penerima || '').trim();
+  clearTimeout(recipientTimer);
+  if (!q) {
+    recipientOptions.value = [];
+    showRecipientDropdown.value = false;
+    return;
+  }
+  recipientTimer = setTimeout(() => {
+    fetchRecipients(q);
+  }, 150);
+};
+
+const selectRecipientOption = (rec) => {
+  form.nama_penerima = rec.nama_penerima;
+  if (!form.kota.trim() && rec.kota) {
+    form.kota = rec.kota;
+  }
+  if (!form.alamat.trim() && rec.alamat) {
+    form.alamat = rec.alamat;
+  }
+  showRecipientDropdown.value = false;
+};
+
+const closeRecipientDropdownDelayed = () => {
+  setTimeout(() => {
+    showRecipientDropdown.value = false;
   }, 160);
 };
 

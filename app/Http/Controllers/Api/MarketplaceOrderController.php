@@ -243,6 +243,81 @@ class MarketplaceOrderController extends Controller
     }
 
     /**
+     * Autocomplete Nama Penerima dari riwayat data pengiriman yang sudah pernah diinput sebelumnya
+     */
+    public function recipients(Request $request): JsonResponse
+    {
+        if ($denied = $this->authorizeMarketplace()) {
+            return $denied;
+        }
+
+        $q = trim((string) $request->query('q', ''));
+        $limit = min(max((int) $request->query('limit', 20), 5), 50);
+
+        if ($q === '') {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+            ]);
+        }
+
+        $rows = MarketplaceOrder::query()
+            ->select(['nama_penerima', 'kota', 'alamat', 'id'])
+            ->whereNotNull('nama_penerima')
+            ->where('nama_penerima', '!=', '')
+            ->where('nama_penerima', 'like', '%' . $q . '%')
+            ->orderBy('id', 'desc')
+            ->limit(250)
+            ->get();
+
+        $qLower = mb_strtolower($q, 'UTF-8');
+        $grouped = [];
+
+        foreach ($rows as $row) {
+            $nama = trim((string) $row->nama_penerima);
+            if ($nama === '') {
+                continue;
+            }
+            $key = mb_strtolower($nama, 'UTF-8');
+
+            if (! isset($grouped[$key])) {
+                $starts = str_starts_with($key, $qLower);
+                $exact = $key === $qLower;
+                $grouped[$key] = [
+                    'nama_penerima' => $nama,
+                    'kota' => trim((string) ($row->kota ?? '')),
+                    'alamat' => trim((string) ($row->alamat ?? '')),
+                    'order_count' => 0,
+                    'score' => $exact ? 1 : ($starts ? 2 : 3),
+                ];
+            } else {
+                if ($grouped[$key]['kota'] === '' && ! empty($row->kota)) {
+                    $grouped[$key]['kota'] = trim((string) $row->kota);
+                }
+                if ($grouped[$key]['alamat'] === '' && ! empty($row->alamat)) {
+                    $grouped[$key]['alamat'] = trim((string) $row->alamat);
+                }
+            }
+            $grouped[$key]['order_count']++;
+        }
+
+        $list = array_values($grouped);
+        usort($list, fn ($a, $b) => ($a['score'] <=> $b['score']) ?: ($b['order_count'] <=> $a['order_count']) ?: strcasecmp($a['nama_penerima'], $b['nama_penerima']));
+
+        $final = array_map(fn ($r) => [
+            'nama_penerima' => $r['nama_penerima'],
+            'kota' => $r['kota'],
+            'alamat' => $r['alamat'],
+            'order_count' => $r['order_count'],
+        ], array_slice($list, 0, $limit));
+
+        return response()->json([
+            'success' => true,
+            'data' => $final,
+        ]);
+    }
+
+    /**
      * Daftar master produk untuk dipilih saat packing (hanya baca, tidak memotong stok gudang)
      */
     public function products(Request $request): JsonResponse
