@@ -71,6 +71,60 @@ class BarangKeluar extends Model
     }
 
     /**
+     * Temukan master Barang milik Gudang Pusat berdasarkan barang_id atau fallback nama_barang terstandar.
+     */
+    public static function resolveGudangPusatBarang(?int $barangId, ?string $namaBarang, ?string $statusRacikan = null, bool $forUpdate = false): ?Barang
+    {
+        $gudangScope = function ($q) {
+            $q->where('cabang', 'Gudang Pusat')
+                ->orWhereNull('cabang')
+                ->orWhere('cabang', '');
+        };
+
+        if ($barangId) {
+            $q = Barang::where('id', $barangId)->where($gudangScope);
+            if ($forUpdate) {
+                $q->lockForUpdate();
+            }
+            $found = $q->first();
+            if ($found) {
+                return $found;
+            }
+        }
+
+        $raw = trim((string) $namaBarang);
+        if ($raw === '') {
+            return null;
+        }
+
+        $std = PerencanaanStok::standardizeProductName($raw);
+        $q = Barang::query()
+            ->where($gudangScope)
+            ->where(function ($sub) use ($raw, $std) {
+                $sub->whereRaw('LOWER(TRIM(nama_barang)) = ?', [strtolower($raw)])
+                    ->orWhereRaw('LOWER(TRIM(nama_barang)) = ?', [strtolower($std)]);
+            });
+
+        if ($statusRacikan && trim($statusRacikan) !== '') {
+            $withStatus = (clone $q)->where('status_racikan', trim($statusRacikan));
+            if ($forUpdate) {
+                $withStatus->lockForUpdate();
+            }
+            $exact = $withStatus->first();
+            if ($exact) {
+                return $exact;
+            }
+        }
+
+        $q->orderByRaw("CASE WHEN status_racikan = 'Sudah Diracik' THEN 3 WHEN status_racikan = 'Non Racikan' THEN 2 WHEN status_racikan = 'Belum Diracik' THEN 1 ELSE 0 END DESC");
+        if ($forUpdate) {
+            $q->lockForUpdate();
+        }
+
+        return $q->first();
+    }
+
+    /**
      * Sinkronkan langsung mutasi pengeluaran (termasuk IBU, AP, RF, MP, PWK, BDG, RACIK, Retur Pabrik)
      * ke tabel PerencanaanStok (Stok Gudang Pusat) untuk periode bulan tanggal_keluar.
      *

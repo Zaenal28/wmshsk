@@ -133,10 +133,19 @@ trait InteractsWithBarangKeluarKatalog
         $this->showModalChecklist = false;
     }
 
+    /**
+     * Jumlah stok yang sedang terpakai oleh transaksi ini di database (0 pada Tambah, >0 pada Edit)
+     */
+    protected function getOldQtyForBarangId(?int $barangId): int
+    {
+        return 0;
+    }
+
     public function terapkanChecklist(): void
     {
         $addedCount = 0;
         $updatedCount = 0;
+        $removedCount = 0;
 
         // Index keranjang berdasarkan barang_id (fallback nama_barang) agar Belum Diracik & Sudah Diracik tetap terpisah
         $currentMap = [];
@@ -147,10 +156,21 @@ trait InteractsWithBarangKeluarKatalog
             $currentMap[$itemKey] = $idx;
         }
 
+        $indicesToRemove = [];
+
         foreach ($this->produkKatalog as $prod) {
             $key = $prod['key'];
+            $itemKey = ! empty($prod['barang_id'])
+                ? ('id_' . (int) $prod['barang_id'])
+                : ('name_' . strtolower(trim($prod['nama_barang'])));
+
             $rawQty = trim((string) ($this->checklistQty[$key] ?? ''));
             if ($rawQty === '' || (int) $rawQty <= 0) {
+                // Jika sebelumnya ada di tabel keranjang lalu dikosongkan / diisi 0 di checklist, hapus dari keranjang
+                if (isset($currentMap[$itemKey])) {
+                    $indicesToRemove[$currentMap[$itemKey]] = true;
+                    $removedCount++;
+                }
                 continue;
             }
 
@@ -159,11 +179,12 @@ trait InteractsWithBarangKeluarKatalog
             $status = (string) ($prod['status_racikan'] ?? 'Non Racikan');
 
             if (! empty($prod['barang_id'])) {
-                $barang = Barang::find($prod['barang_id']);
-                $maxStok = $barang ? (int) $barang->jumlah : (int) $prod['stok_tersedia'];
+                $bId = (int) $prod['barang_id'];
+                $barang = Barang::find($bId);
+                $maxStok = ($barang ? (int) $barang->jumlah : (int) $prod['stok_tersedia']) + $this->getOldQtyForBarangId($bId);
                 if ($barang && $qty > $maxStok) {
                     Notification::make()
-                        ->title("Stok '{$prod['nama_barang']}' ({$status}) tidak mencukupi (Sisa: {$maxStok}, diminta: {$qty}).")
+                        ->title("Stok '{$prod['nama_barang']}' ({$status}) tidak mencukupi (Tersedia: {$maxStok}, diminta: {$qty}).")
                         ->danger()
                         ->send();
                     return;
@@ -180,10 +201,6 @@ trait InteractsWithBarangKeluarKatalog
                 'jumlah' => $qty,
             ];
 
-            $itemKey = ! empty($prod['barang_id'])
-                ? ('id_' . (int) $prod['barang_id'])
-                : ('name_' . strtolower(trim($prod['nama_barang'])));
-
             if (isset($currentMap[$itemKey])) {
                 $this->items[$currentMap[$itemKey]] = array_merge($this->items[$currentMap[$itemKey]], $payload);
                 $updatedCount++;
@@ -194,7 +211,14 @@ trait InteractsWithBarangKeluarKatalog
             }
         }
 
-        if ($addedCount === 0 && $updatedCount === 0) {
+        if (! empty($indicesToRemove)) {
+            foreach (array_keys($indicesToRemove) as $rmIdx) {
+                unset($this->items[$rmIdx]);
+            }
+            $this->items = array_values($this->items);
+        }
+
+        if ($addedCount === 0 && $updatedCount === 0 && $removedCount === 0) {
             Notification::make()
                 ->title('Belum ada jumlah barang yang diisi pada daftar checklist.')
                 ->warning()
@@ -207,7 +231,7 @@ trait InteractsWithBarangKeluarKatalog
 
         Notification::make()
             ->title('Daftar barang keluar diperbarui & diurutkan sesuai kategori!')
-            ->body(($addedCount + $updatedCount) . ' item berhasil dimasukkan dari Kelola Barang Gudang Pusat.')
+            ->body(($addedCount + $updatedCount) . ' item aktif' . ($removedCount > 0 ? " ({$removedCount} item dihapus)" : '') . '.')
             ->success()
             ->send();
     }

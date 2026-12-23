@@ -191,16 +191,23 @@
         @endif
     </table>
 
+    @php
+        $isPdf2 = (bool) ($showDistributor ?? true);
+        $colCount = $isPdf2 ? 6 : 8;
+    @endphp
+
     <table class="items-table">
         <thead>
             <tr>
-                <th style="width: 5%;">NO</th>
-                <th style="width: 30%;">NAMA BARANG</th>
-                <th style="width: 8%;">RATA 3 BLN</th>
-                <th style="width: 8%;">RATA 1 BLN</th>
-                <th style="width: 7%;">STOK</th>
-                <th style="width: 10%;">JUMLAH PESAN</th>
-                <th style="width: 12%;">TANGGAL PESAN</th>
+                <th style="width: {{ $isPdf2 ? '6%' : '5%' }};">NO</th>
+                <th style="width: {{ $isPdf2 ? '38%' : '30%' }};">NAMA BARANG</th>
+                @unless ($isPdf2)
+                    <th style="width: 8%;">RATA 3 BLN</th>
+                    <th style="width: 8%;">RATA 1 BLN</th>
+                @endunless
+                <th style="width: {{ $isPdf2 ? '10%' : '7%' }};">STOK</th>
+                <th style="width: {{ $isPdf2 ? '12%' : '10%' }};">JUMLAH PESAN</th>
+                <th style="width: {{ $isPdf2 ? '14%' : '12%' }};">TANGGAL PESAN</th>
                 {{-- Kolom STATUS disembunyikan sementara sesuai permintaan --}}
                 <th style="width: 20%;">KETERANGAN</th>
             </tr>
@@ -211,9 +218,9 @@
                 $noUrut = 0;
             @endphp
             @forelse ($groupedDistributors as $group)
-                @if ($showDistributor ?? true)
+                @if ($isPdf2)
                     <tr class="distributor-row">
-                        <td colspan="8">
+                        <td colspan="{{ $colCount }}">
                             DISTRIBUTOR: {{ strtoupper($group->distributor) }}
                             @if (!empty($group->kontak))
                                 &nbsp;—&nbsp; {{ $group->kontak }}
@@ -226,8 +233,10 @@
                     <tr>
                         <td class="text-center">{{ $noUrut }}</td>
                         <td class="text-left font-bold">{{ $item->nama_barang }}</td>
-                        <td class="text-center">{{ $item->rata_3_bulan }}</td>
-                        <td class="text-center">{{ $item->rata_1_bulan }}</td>
+                        @unless ($isPdf2)
+                            <td class="text-center">{{ $item->rata_3_bulan }}</td>
+                            <td class="text-center">{{ $item->rata_1_bulan }}</td>
+                        @endunless
                         <td class="text-center">{{ $item->stok_saat_pesan }}</td>
                         <td class="text-center font-bold">{{ $item->jumlah_pesan }}</td>
                         <td class="text-center">{{ $item->tanggal_pesan ? $item->tanggal_pesan->format('d/m/Y') : '' }}</td>
@@ -237,7 +246,7 @@
                 @endforeach
             @empty
                 <tr>
-                    <td colspan="8" class="text-center">Tidak ada daftar barang pesanan</td>
+                    <td colspan="{{ $colCount }}" class="text-center">Tidak ada daftar barang pesanan</td>
                 </tr>
             @endforelse
         </tbody>

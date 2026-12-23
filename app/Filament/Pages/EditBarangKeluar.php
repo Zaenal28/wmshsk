@@ -20,7 +20,7 @@ class EditBarangKeluar extends Page
 
     protected static string $view = 'filament.pages.tambah-barang-keluar';
 
-    public BarangKeluarModel $recordModel;
+    public int $recordId;
 
     public string $tanggal_keluar = '';
     public string $no_surat = '';
@@ -43,25 +43,56 @@ class EditBarangKeluar extends Page
 
     public function mount(int|string $record): void
     {
-        $this->recordModel = BarangKeluarModel::with('items.barang')->findOrFail($record);
+        $recordModel = BarangKeluarModel::with('items.barang')->findOrFail($record);
+        $this->recordId = (int) $recordModel->id;
 
-        $this->tanggal_keluar = $this->recordModel->tanggal_keluar?->format('Y-m-d') ?? now()->format('Y-m-d');
-        $this->no_surat = $this->recordModel->no_surat;
-        $this->pic = $this->recordModel->pic;
-        $this->tujuan = $this->recordModel->tujuan;
-        $this->nama_penerima = (string) $this->recordModel->nama_penerima;
+        $this->tanggal_keluar = $recordModel->tanggal_keluar?->format('Y-m-d') ?? now()->format('Y-m-d');
+        $this->no_surat = $recordModel->no_surat;
+        $this->pic = $recordModel->pic;
+        $this->tujuan = $recordModel->tujuan;
+        $this->nama_penerima = (string) $recordModel->nama_penerima;
 
         $this->items = BarangKeluarModel::sortItemsByKategori(
-            $this->recordModel->items->map(fn (BarangKeluarItem $item) => [
-                'barang_id' => $item->barang_id,
-                'no_barang' => $item->no_barang,
-                'nama_barang' => $item->nama_barang,
-                'kategori' => \App\Models\PerencanaanStok::standardizeKategori($item->kategori ?: $item->barang?->kategori, 'Lainnya'),
-                'status_racikan' => $item->barang?->status_racikan ?: 'Non Racikan',
-                'tanggal_expired' => $item->tanggal_expired?->format('Y-m-d'),
-                'jumlah' => $item->jumlah,
-            ])->toArray()
+            $recordModel->items->map(function (BarangKeluarItem $item) {
+                $resolved = $item->barang ?: BarangKeluarModel::resolveGudangPusatBarang($item->barang_id, $item->nama_barang);
+
+                return [
+                    'barang_id' => $resolved?->id ?? $item->barang_id,
+                    'no_barang' => $item->no_barang ?: ($resolved?->no ?: '-'),
+                    'nama_barang' => $resolved?->nama_barang ?: $item->nama_barang,
+                    'kategori' => \App\Models\PerencanaanStok::standardizeKategori($item->kategori ?: $resolved?->kategori, 'Lainnya'),
+                    'status_racikan' => $resolved?->status_racikan ?: 'Non Racikan',
+                    'tanggal_expired' => $item->tanggal_expired?->format('Y-m-d'),
+                    'jumlah' => (int) $item->jumlah,
+                ];
+            })->toArray()
         );
+    }
+
+    /**
+     * Hitung jumlah barang yang saat ini sudah tercatat pada transaksi ini di DB,
+     * sehingga saat diedit stok tersedia efektif = stok sisa di DB + jumlah lama pada transaksi ini.
+     */
+    protected function getOldQtyForBarangId(?int $barangId): int
+    {
+        if (! $barangId || empty($this->recordId)) {
+            return 0;
+        }
+
+        $savedItems = BarangKeluarItem::where('barang_keluar_id', $this->recordId)->get();
+        $sum = 0;
+
+        foreach ($savedItems as $it) {
+            $resolvedId = $it->barang_id
+                ? (int) $it->barang_id
+                : (BarangKeluarModel::resolveGudangPusatBarang(null, $it->nama_barang)?->id ?? 0);
+
+            if ($resolvedId === (int) $barangId) {
+                $sum += (int) $it->jumlah;
+            }
+        }
+
+        return $sum;
     }
 
     public function getDaftarBarangProperty()
@@ -147,7 +178,7 @@ class EditBarangKeluar extends Page
         $this->input_no_barang = (string) $barang->no;
         $this->input_nama_barang = (string) $barang->nama_barang;
         $this->input_expired = $barang->tanggal_expired ? $barang->tanggal_expired->format('Y-m-d') : '';
-        $this->stok_tersedia = (int) $barang->jumlah;
+        $this->stok_tersedia = (int) $barang->jumlah + $this->getOldQtyForBarangId($barang->id);
         if ($this->input_jumlah === '' || (int) $this->input_jumlah <= 0) {
             $this->input_jumlah = 1;
         }
@@ -179,7 +210,7 @@ class EditBarangKeluar extends Page
 
             if ($this->selected_barang_id) {
                 $barang = Barang::find($this->selected_barang_id);
-                $this->stok_tersedia = $barang ? (int) $barang->jumlah : 0;
+                $this->stok_tersedia = ($barang ? (int) $barang->jumlah : 0) + $this->getOldQtyForBarangId((int) $this->selected_barang_id);
             } else {
                 $this->stok_tersedia = 0;
             }
@@ -205,10 +236,44 @@ class EditBarangKeluar extends Page
             return;
         }
 
+        $barang = BarangKeluarModel::resolveGudangPusatBarang(
+            $this->selected_barang_id,
+            $this->input_nama_barang,
+            $this->input_status_racikan ?: null
+        );
+
+        if ($barang) {
+            $this->selected_barang_id = $barang->id;
+            $this->input_no_barang = (string) ($barang->no ?: $this->input_no_barang);
+            $this->input_nama_barang = (string) $barang->nama_barang;
+            $this->input_status_racikan = (string) ($barang->status_racikan ?: 'Non Racikan');
+            if ($this->input_expired === '' && $barang->tanggal_expired) {
+                $this->input_expired = $barang->tanggal_expired->format('Y-m-d');
+            }
+
+            $existingCartQty = 0;
+            foreach ($this->items as $idx => $existingRow) {
+                if ($idx === $this->editingIndex) {
+                    continue;
+                }
+                if ((int) ($existingRow['barang_id'] ?? 0) === (int) $barang->id) {
+                    $existingCartQty += (int) ($existingRow['jumlah'] ?? 0);
+                }
+            }
+
+            $maxStok = (int) $barang->jumlah + $this->getOldQtyForBarangId($barang->id);
+            if (($existingCartQty + $qty) > $maxStok) {
+                Notification::make()
+                    ->title("Stok '{$barang->nama_barang}' tidak mencukupi (Tersedia: {$maxStok}, total diminta: " . ($existingCartQty + $qty) . ").")
+                    ->danger()
+                    ->send();
+                return;
+            }
+        }
+
         $kategori = trim($this->input_kategori);
-        if ($kategori === '' && $this->selected_barang_id) {
-            $barangKat = Barang::find($this->selected_barang_id);
-            $kategori = (string) ($barangKat?->kategori ?: '');
+        if ($kategori === '' && $barang) {
+            $kategori = (string) ($barang->kategori ?: '');
         }
         if ($kategori === '') {
             $matched = collect($this->produkKatalog)->first(fn ($p) => strcasecmp($p['nama_barang'], trim($this->input_nama_barang)) === 0);
@@ -231,6 +296,19 @@ class EditBarangKeluar extends Page
                 ->title('Item barang berhasil diperbarui & diurutkan sesuai kategori.')
                 ->success()
                 ->send();
+        } elseif ($this->selected_barang_id) {
+            $dupIdx = null;
+            foreach ($this->items as $idx => $existingRow) {
+                if ((int) ($existingRow['barang_id'] ?? 0) === (int) $this->selected_barang_id) {
+                    $dupIdx = $idx;
+                    break;
+                }
+            }
+            if ($dupIdx !== null) {
+                $this->items[$dupIdx]['jumlah'] = (int) $this->items[$dupIdx]['jumlah'] + $qty;
+            } else {
+                $this->items[] = $payload;
+            }
         } else {
             $this->items[] = $payload;
         }
@@ -271,59 +349,101 @@ class EditBarangKeluar extends Page
             return;
         }
 
-        $oldDate = $this->recordModel->tanggal_keluar?->format('Y-m-d');
-        $oldItems = $this->recordModel->items->map(fn ($i) => [
-            'barang_id' => $i->barang_id,
-            'nama_barang' => $i->nama_barang,
-        ])->toArray();
-
         $this->items = BarangKeluarModel::sortItemsByKategori($this->items);
 
-        DB::transaction(function () {
-            // Kembalikan stok lama terlebih dahulu
-            foreach ($this->recordModel->items as $oldItem) {
-                if ($oldItem->barang_id) {
-                    Barang::where('id', $oldItem->barang_id)->increment('jumlah', $oldItem->jumlah);
+        $oldDate = null;
+        $oldItems = [];
+        $syncedNewItems = [];
+
+        try {
+            DB::transaction(function () use (&$oldDate, &$oldItems, &$syncedNewItems) {
+                $freshRecord = BarangKeluarModel::with('items')->lockForUpdate()->findOrFail($this->recordId);
+                $oldDate = $freshRecord->tanggal_keluar?->format('Y-m-d');
+
+                // 1. Kembalikan seluruh stok barang lama terlebih dahulu ke jumlah semula di Kelola Barang
+                foreach ($freshRecord->items as $oldItem) {
+                    $oldBarang = BarangKeluarModel::resolveGudangPusatBarang(
+                        $oldItem->barang_id ? (int) $oldItem->barang_id : null,
+                        $oldItem->nama_barang,
+                        forUpdate: true
+                    );
+
+                    if ($oldBarang) {
+                        $oldBarang->increment('jumlah', (int) $oldItem->jumlah);
+                    }
+
+                    $oldItems[] = [
+                        'barang_id' => $oldBarang?->id ?? $oldItem->barang_id,
+                        'nama_barang' => $oldBarang?->nama_barang ?: $oldItem->nama_barang,
+                    ];
                 }
-            }
 
-            $this->recordModel->items()->delete();
+                // 2. Hapus rincian item lama & perbarui header transaksi
+                $freshRecord->items()->delete();
 
-            $totalQty = collect($this->items)->sum('jumlah');
+                $totalQty = collect($this->items)->sum('jumlah');
 
-            $this->recordModel->update([
-                'tanggal_keluar' => $this->tanggal_keluar,
-                'no_surat' => $this->no_surat,
-                'pic' => $this->pic,
-                'tujuan' => $this->tujuan,
-                'nama_penerima' => $this->nama_penerima,
-                'total_jumlah' => $totalQty,
-            ]);
-
-            foreach ($this->items as $row) {
-                BarangKeluarItem::create([
-                    'barang_keluar_id' => $this->recordModel->id,
-                    'barang_id' => $row['barang_id'] ?? null,
-                    'no_barang' => $row['no_barang'],
-                    'nama_barang' => $row['nama_barang'],
-                    'kategori' => $row['kategori'] ?? 'Lainnya',
-                    'tanggal_expired' => $row['tanggal_expired'] ?: null,
-                    'jumlah' => (int) $row['jumlah'],
+                $freshRecord->update([
+                    'tanggal_keluar' => $this->tanggal_keluar,
+                    'no_surat' => $this->no_surat,
+                    'pic' => $this->pic,
+                    'tujuan' => $this->tujuan,
+                    'nama_penerima' => $this->nama_penerima,
+                    'total_jumlah' => $totalQty,
                 ]);
 
-                if (! empty($row['barang_id'])) {
-                    Barang::where('id', $row['barang_id'])
-                        ->where('jumlah', '>=', (int) $row['jumlah'])
-                        ->decrement('jumlah', (int) $row['jumlah']);
-                }
-            }
-        });
+                // 3. Simpan rincian item baru & kurangi stok barang baru di Kelola Barang
+                foreach ($this->items as $row) {
+                    $qty = (int) $row['jumlah'];
+                    $newBarang = BarangKeluarModel::resolveGudangPusatBarang(
+                        ! empty($row['barang_id']) ? (int) $row['barang_id'] : null,
+                        $row['nama_barang'] ?? null,
+                        $row['status_racikan'] ?? null,
+                        forUpdate: true
+                    );
 
-        // Sinkronkan ulang Stok Gudang Pusat untuk tanggal lama & tanggal baru
-        if ($oldDate) {
+                    if ($newBarang) {
+                        if ((int) $newBarang->jumlah < $qty) {
+                            throw new \RuntimeException("Stok '{$newBarang->nama_barang}' tidak mencukupi (Tersedia: {$newBarang->jumlah}, diminta: {$qty}).");
+                        }
+                        $newBarang->decrement('jumlah', $qty);
+                    }
+
+                    $resolvedBarangId = $newBarang?->id ?? ($row['barang_id'] ?? null);
+
+                    BarangKeluarItem::create([
+                        'barang_keluar_id' => $freshRecord->id,
+                        'barang_id' => $resolvedBarangId,
+                        'no_barang' => $row['no_barang'] ?: ($newBarang?->no ?: '-'),
+                        'nama_barang' => $newBarang?->nama_barang ?: $row['nama_barang'],
+                        'kategori' => $row['kategori'] ?? ($newBarang?->kategori ?: 'Lainnya'),
+                        'tanggal_expired' => $row['tanggal_expired'] ?: null,
+                        'jumlah' => $qty,
+                    ]);
+
+                    $syncedNewItems[] = [
+                        'barang_id' => $resolvedBarangId,
+                        'nama_barang' => $newBarang?->nama_barang ?: $row['nama_barang'],
+                    ];
+                }
+            });
+        } catch (\Throwable $e) {
+            Notification::make()
+                ->title('Gagal memperbarui Barang Keluar')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+            return;
+        }
+
+        // 4. Sinkronkan ulang Stok Gudang Pusat untuk barang/tanggal lama (agar stok kembali semula) & barang/tanggal baru
+        if ($oldDate && ! empty($oldItems)) {
             BarangKeluarModel::syncPerencanaanStok($oldDate, $oldItems);
         }
-        BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $this->items);
+        if (! empty($oldItems) && $oldDate !== $this->tanggal_keluar) {
+            BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $oldItems);
+        }
+        BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $syncedNewItems);
 
         Notification::make()
             ->title('Data Barang Keluar berhasil diperbarui!')

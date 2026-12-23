@@ -42,26 +42,37 @@ class BarangKeluar extends Page
 
         if ($record) {
             $tanggalKeluar = $record->tanggal_keluar?->format('Y-m-d');
-            $itemRefs = $record->items->map(fn ($i) => [
-                'barang_id' => $i->barang_id,
-                'nama_barang' => $i->nama_barang,
-            ])->toArray();
-
-            // Kembalikan stok barang ke master barang saat data barang keluar dihapus
-            foreach ($record->items as $item) {
-                if ($item->barang_id) {
-                    \App\Models\Barang::where('id', $item->barang_id)->increment('jumlah', $item->jumlah);
-                }
-            }
-
             $noSurat = $record->no_surat;
-            $record->delete();
+            $itemRefs = [];
+
+            \Illuminate\Support\Facades\DB::transaction(function () use ($record, &$itemRefs) {
+                // Kembalikan seluruh stok barang ke master Kelola Barang (Gudang Pusat) saat data barang keluar dihapus
+                foreach ($record->items as $item) {
+                    $barang = BarangKeluarModel::resolveGudangPusatBarang(
+                        $item->barang_id ? (int) $item->barang_id : null,
+                        $item->nama_barang,
+                        forUpdate: true
+                    );
+
+                    if ($barang) {
+                        $barang->increment('jumlah', (int) $item->jumlah);
+                    }
+
+                    $itemRefs[] = [
+                        'barang_id' => $barang?->id ?? $item->barang_id,
+                        'nama_barang' => $barang?->nama_barang ?: $item->nama_barang,
+                    ];
+                }
+
+                $record->items()->delete();
+                $record->delete();
+            });
 
             // Sinkronkan kembali Stok Gudang Pusat setelah data barang keluar dihapus
             BarangKeluarModel::syncPerencanaanStok($tanggalKeluar, $itemRefs);
 
             Notification::make()
-                ->title("Data Barang Keluar '{$noSurat}' berhasil dihapus.")
+                ->title("Data Barang Keluar '{$noSurat}' berhasil dihapus & stok dikembalikan.")
                 ->success()
                 ->send();
         }
