@@ -33,10 +33,12 @@ class AturanRacikan extends Model
     public static function getSatuanOptions(): array
     {
         return [
+            'pcs' => 'pcs',
             'pot' => 'pot',
             'botol' => 'botol',
             'caps' => 'caps',
             'tube' => 'tube',
+            'box' => 'box',
             'gram' => 'gram',
             'tetes' => 'tetes',
         ];

@@ -194,8 +194,20 @@
                 <tr>
                     <td class="text-center">{{ $idx + 1 }}</td>
                     <td class="font-bold">{{ strtoupper($it->nama_barang) }}</td>
-                    <td class="text-center">{{ $it->minimal_racik }} {{ $it->satuan_hasil }}</td>
-                    <td class="text-center">{{ $it->kelipatan }}x</td>
+                    <td class="text-center">
+                        @if ($it->aturan_racikan_id)
+                            {{ $it->minimal_racik }} {{ $it->satuan_hasil }}
+                        @else
+                            Manual (Tanpa Aturan)
+                        @endif
+                    </td>
+                    <td class="text-center">
+                        @if ($it->aturan_racikan_id)
+                            {{ $it->kelipatan }}x
+                        @else
+                            -
+                        @endif
+                    </td>
                     <td class="text-center font-bold">{{ number_format($it->jumlah_racik, 0, ',', '.') }} {{ $it->satuan_hasil }}</td>
                     <td class="text-center">{{ $it->tanggal_expired_hasil ? $it->tanggal_expired_hasil->format('d/m/Y') : '-' }}</td>
                 </tr>
@@ -229,7 +241,7 @@
                 @foreach ($data->items as $it)
                     <tr class="category-row">
                         <td colspan="5">
-                            {{ strtoupper($it->nama_barang) }} — {{ number_format($it->jumlah_racik, 0, ',', '.') }} {{ $it->satuan_hasil }} ({{ $it->kelipatan }}x Aturan)
+                            {{ strtoupper($it->nama_barang) }} — {{ number_format($it->jumlah_racik, 0, ',', '.') }} {{ $it->satuan_hasil }} ({{ $it->aturan_racikan_id ? $it->kelipatan . 'x Aturan' : 'Racikan Manual' }})
                         </td>
                     </tr>
                     @foreach ($it->bahans as $bIdx => $bh)

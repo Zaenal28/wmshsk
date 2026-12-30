@@ -220,189 +220,588 @@
                 </div>
             </div>
 
-            {{-- Card 2: Pilih Barang Racikan & Kalkulasi Aturan Bahan Otomatis --}}
+            {{-- Card 2: Pilih Barang Racikan (Switch Mode Aturan Resep vs Mode Racikan Manual) --}}
             <div class="rck-card space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-zinc-800">
                     <div>
                         <h3 class="text-base font-extrabold text-slate-800 dark:text-white">
-                            2. Pilih Barang Racikan & Jumlah Racik (Wajib Kelipatan Aturan)
+                            2. Input Barang Racikan & Bahan Racikan
                         </h3>
                         <p class="text-xs text-slate-500 dark:text-slate-400">
-                            Begitu memilih barang racikan & memasukkan jumlah kelipatan minimal, kebutuhan bahan racikan langsung tampil otomatis.
+                            Pilih <strong>Racikan dengan Aturan</strong> (resep otomatis kelipatan) atau <strong>Racikan Manual</strong> (bebas pilih produk, jumlah, & bahan racikan).
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        wire:click="setTab('aturan')"
-                        class="text-xs font-bold text-blue-600 hover:text-blue-800 dark:text-blue-400 underline"
-                    >
-                        + Kelola / Tambah Aturan Resep
-                    </button>
-                </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                    <div class="md:col-span-5">
-                        <label class="rck-label">Barang yang Akan Diracik <span class="text-red-500">*</span></label>
-                        <select wire:model.live="selected_aturan_id" class="rck-input">
-                            <option value="">-- Pilih Produk Racikan --</option>
-                            @foreach ($this->daftarAturan as $at)
-                                <option value="{{ $at->id }}">
-                                    {{ $at->nama_produk }} (Min. {{ $at->minimal_racik }} {{ $at->satuan_hasil }} • {{ $at->bahans->count() }} bahan)
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="md:col-span-3">
-                        <label class="rck-label">
-                            Jumlah Racik
-                            @if ($this->selectedAturan)
-                                <span class="text-blue-600 dark:text-blue-400">(Kelipatan {{ $this->selectedAturan->minimal_racik }} {{ $this->selectedAturan->satuan_hasil }})</span>
-                            @endif
-                        </label>
-                        <input
-                            type="number"
-                            min="{{ $this->selectedAturan?->minimal_racik ?? 1 }}"
-                            step="{{ $this->selectedAturan?->minimal_racik ?? 1 }}"
-                            wire:model.live="jumlah_racik"
-                            placeholder="{{ $this->selectedAturan ? 'Contoh: ' . $this->selectedAturan->minimal_racik . ', ' . ($this->selectedAturan->minimal_racik * 2) : 'Pilih barang dulu' }}"
-                            class="rck-input font-bold"
-                            @disabled(! $this->selectedAturan)
-                        />
-                    </div>
-
-                    <div class="md:col-span-2">
-                        <label class="rck-label">Expired Hasil</label>
-                        <input type="date" wire:model="tanggal_expired_hasil" class="rck-input" />
-                    </div>
-
-                    <div class="md:col-span-2">
+                    {{-- Switch Mode Racikan --}}
+                    <div class="inline-flex items-center rounded-xl bg-slate-100 dark:bg-zinc-900 p-1 border border-slate-200 dark:border-zinc-800 gap-1">
                         <button
                             type="button"
-                            wire:click="tambahProdukKeKeranjang"
-                            @disabled(! $this->previewAturan || ! $this->previewAturan['valid_kelipatan'])
-                            class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition"
+                            wire:click="setModeRacik('aturan')"
+                            class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer {{ $modeRacik === 'aturan' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-zinc-800' }}"
                         >
-                            <x-heroicon-o-plus-circle class="w-4 h-4" />
-                            Tambah ke Daftar
+                            <span>📋</span>
+                            <span>Racikan dengan Aturan</span>
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setModeRacik('manual')"
+                            class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold transition cursor-pointer {{ $modeRacik === 'manual' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-zinc-800' }}"
+                        >
+                            <span>✍️</span>
+                            <span>Racikan Manual (Tanpa Aturan)</span>
                         </button>
                     </div>
                 </div>
 
-                {{-- Tombol Cepat Kelipatan --}}
-                @if ($this->previewAturan)
-                    @php $pv = $this->previewAturan; @endphp
-                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-4 py-3">
-                        <div class="flex flex-wrap items-center gap-2 text-xs">
-                            <span class="font-bold text-slate-600 dark:text-slate-300">Pilih Kelipatan Cepat:</span>
-                            @foreach ([1, 2, 3, 4, 5, 10] as $mult)
-                                @php $valQty = $pv['minimal_racik'] * $mult; @endphp
-                                <button
-                                    type="button"
-                                    wire:click="setKelipatanCepat({{ $mult }})"
-                                    class="rounded-lg px-2.5 py-1 font-bold transition border {{ (int) $pv['qty'] === $valQty ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-zinc-700 hover:bg-blue-50' }}"
-                                >
-                                    {{ $mult }}× ({{ $valQty }} {{ $pv['satuan_hasil'] }})
-                                </button>
-                            @endforeach
+                @if ($modeRacik === 'aturan')
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs text-slate-500 dark:text-slate-400">
+                            Begitu memilih barang racikan & memasukkan jumlah kelipatan minimal, kebutuhan bahan racikan langsung tampil otomatis.
                         </div>
-                        <div class="text-xs font-bold text-slate-600 dark:text-slate-300">
-                            Aturan Dasar: <span class="text-blue-700 dark:text-blue-400">Minimal {{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }}</span>
+                        <button
+                            type="button"
+                            wire:click="setTab('aturan')"
+                            class="text-xs font-bold text-blue-600 hover:text-blue-800 dark:text-blue-400 underline cursor-pointer"
+                        >
+                            + Kelola / Tambah Aturan Resep
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                        <div class="md:col-span-5">
+                            <label class="rck-label">Barang yang Akan Diracik <span class="text-red-500">*</span></label>
+                            <select wire:model.live="selected_aturan_id" class="rck-input">
+                                <option value="">-- Pilih Produk Racikan --</option>
+                                @foreach ($this->daftarAturan as $at)
+                                    <option value="{{ $at->id }}">
+                                        {{ $at->nama_produk }} (Min. {{ $at->minimal_racik }} {{ $at->satuan_hasil }} • {{ $at->bahans->count() }} bahan)
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="md:col-span-3">
+                            <label class="rck-label">
+                                Jumlah Racik
+                                @if ($this->selectedAturan)
+                                    <span class="text-blue-600 dark:text-blue-400">(Kelipatan {{ $this->selectedAturan->minimal_racik }} {{ $this->selectedAturan->satuan_hasil }})</span>
+                                @endif
+                            </label>
+                            <input
+                                type="number"
+                                min="{{ $this->selectedAturan?->minimal_racik ?? 1 }}"
+                                step="{{ $this->selectedAturan?->minimal_racik ?? 1 }}"
+                                wire:model.live.debounce.350ms="jumlah_racik"
+                                placeholder="{{ $this->selectedAturan ? 'Contoh: ' . $this->selectedAturan->minimal_racik . ', ' . ($this->selectedAturan->minimal_racik * 2) : 'Pilih barang dulu' }}"
+                                class="rck-input font-bold"
+                                @disabled(! $this->selectedAturan)
+                            />
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="rck-label">Expired Hasil</label>
+                            <input type="date" wire:model="tanggal_expired_hasil" class="rck-input" />
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <button
+                                type="button"
+                                wire:click="tambahProdukKeKeranjang"
+                                @disabled(! $this->previewAturan || ! $this->previewAturan['valid_kelipatan'])
+                                class="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 disabled:cursor-not-allowed px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition"
+                            >
+                                <x-heroicon-o-plus-circle class="w-4 h-4" />
+                                Tambah ke Daftar
+                            </button>
                         </div>
                     </div>
 
-                    {{-- Peringatan jika bukan kelipatan --}}
-                    @if (! $pv['valid_kelipatan'])
-                        <div class="rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                            <div class="text-xs font-semibold text-rose-800 dark:text-rose-200">
-                                ⚠️ Jumlah <strong>{{ $pv['qty'] }} {{ $pv['satuan_hasil'] }}</strong> tidak sesuai aturan! Wajib kelipatan <strong>{{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }}</strong> (contoh: {{ $pv['minimal_racik'] }}, {{ $pv['minimal_racik'] * 2 }}, {{ $pv['minimal_racik'] * 3 }} {{ $pv['satuan_hasil'] }}).
+                    {{-- Tombol Cepat Kelipatan --}}
+                    @if ($this->previewAturan)
+                        @php $pv = $this->previewAturan; @endphp
+                        <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 px-4 py-3">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span class="font-bold text-slate-600 dark:text-slate-300">Pilih Kelipatan Cepat:</span>
+                                @foreach ([1, 2, 3, 4, 5, 10] as $mult)
+                                    @php $valQty = $pv['minimal_racik'] * $mult; @endphp
+                                    <button
+                                        type="button"
+                                        wire:click="setKelipatanCepat({{ $mult }})"
+                                        class="rounded-lg px-2.5 py-1 font-bold transition border {{ (int) $pv['qty'] === $valQty ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-zinc-700 hover:bg-blue-50' }}"
+                                    >
+                                        {{ $mult }}× ({{ $valQty }} {{ $pv['satuan_hasil'] }})
+                                    </button>
+                                @endforeach
+                            </div>
+                            <div class="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                Aturan Dasar: <span class="text-blue-700 dark:text-blue-400">Minimal {{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }}</span>
+                            </div>
+                        </div>
+
+                        {{-- Peringatan jika bukan kelipatan --}}
+                        @if (! $pv['valid_kelipatan'])
+                            <div class="rounded-xl border border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                                <div class="text-xs font-semibold text-rose-800 dark:text-rose-200">
+                                    ⚠️ Jumlah <strong>{{ $pv['qty'] }} {{ $pv['satuan_hasil'] }}</strong> tidak sesuai aturan! Wajib kelipatan <strong>{{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }}</strong> (contoh: {{ $pv['minimal_racik'] }}, {{ $pv['minimal_racik'] * 2 }}, {{ $pv['minimal_racik'] * 3 }} {{ $pv['satuan_hasil'] }}).
+                                </div>
+                                <button
+                                    type="button"
+                                    wire:click="sesuaikanKelipatanTerdekat"
+                                    class="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-bold text-white"
+                                >
+                                    Sesuaikan ke Kelipatan Terdekat
+                                </button>
+                            </div>
+                        @endif
+
+                        {{-- Live Tabel Bahan Racikan yang Harus Disiapkan --}}
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800">
+                            <div class="bg-blue-50 dark:bg-blue-950/30 px-4 py-2.5 border-b border-blue-100 dark:border-blue-900 flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-xs font-extrabold text-blue-900 dark:text-blue-200">
+                                    🧪 Bahan Racikan yang Harus Disiapkan untuk {{ $pv['aturan']->nama_produk }}
+                                    @if ($pv['valid_kelipatan'])
+                                        — <span class="underline">{{ $pv['qty'] }} {{ $pv['satuan_hasil'] }} ({{ $pv['kelipatan'] }}× Aturan)</span>
+                                    @endif
+                                </div>
+                                @if ($pv['aturan']->catatan)
+                                    <span class="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                                        Catatan: {{ $pv['aturan']->catatan }}
+                                    </span>
+                                @endif
+                            </div>
+                            <table class="rck-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 45px;">No</th>
+                                        <th>Nama Bahan Racikan</th>
+                                        <th class="text-center">Aturan Dasar<br>(per {{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }})</th>
+                                        <th class="text-center">Kebutuhan Disiapkan</th>
+                                        <th>Stok Gudang & Sisa Botol Terbuka</th>
+                                        <th class="text-center">Status Stok</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($pv['bahans'] as $i => $bh)
+                                        <tr>
+                                            <td class="text-center font-semibold">{{ $i + 1 }}</td>
+                                            <td>
+                                                <div class="font-bold text-slate-800 dark:text-white">{{ $bh['nama_bahan'] }}</div>
+                                                @if ($bh['catatan_aturan'])
+                                                    <div class="text-[11px] text-amber-700 dark:text-amber-300">{{ $bh['catatan_aturan'] }}</div>
+                                                @endif
+                                            </td>
+                                            <td class="text-center font-semibold text-slate-600 dark:text-slate-300">
+                                                {{ $bh['jumlah_per_minimal'] }} {{ $bh['satuan'] }}
+                                            </td>
+                                            <td class="text-center">
+                                                <span class="rck-badge bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">
+                                                    {{ $bh['total_pakai'] }} {{ $bh['satuan'] }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                @if ($bh['stok_gudang'] !== null)
+                                                    <div class="font-semibold text-slate-700 dark:text-slate-200">
+                                                        Tersedia: {{ number_format($bh['stok_gudang'], 0, ',', '.') }} {{ $bh['satuan_gudang'] }}
+                                                    </div>
+                                                    @if ($bh['info_sisa_eceran'])
+                                                        <div class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                                                            💧 {{ $bh['info_sisa_eceran'] }}
+                                                        </div>
+                                                    @endif
+                                                    @if ($bh['simulasi'] && $bh['simulasi']['cukup'] && ! empty($bh['simulasi']['is_eceran']))
+                                                        <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
+                                                            ➜ Setelah racik: {{ $bh['simulasi']['catatan'] }}
+                                                        </div>
+                                                    @endif
+                                                @else
+                                                    <span class="text-xs text-slate-400">Belum terhubung master barang</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-center">
+                                                @if (! $pv['valid_kelipatan'])
+                                                    <span class="rck-badge bg-slate-100 text-slate-500">Menunggu Kelipatan</span>
+                                                @elseif ($bh['simulasi'] && ! $bh['simulasi']['cukup'])
+                                                    <span class="rck-badge bg-rose-100 text-rose-700">Kurang</span>
+                                                @else
+                                                    <span class="rck-badge bg-emerald-100 text-emerald-700">Cukup</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                @else
+                    {{-- ==================== MODE B: RACIKAN MANUAL (TANPA ATURAN) ==================== --}}
+                    <div class="rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/50 dark:bg-purple-950/20 px-4 py-3 text-xs text-purple-900 dark:text-purple-200">
+                        <strong>Mode Racikan Manual (Tanpa Aturan):</strong> Pilih atau ketik nama barang racikan (misal: <code>osi sk</code>) beserta jumlah hasilnya, lalu pilih daftar bahan racikan dan jumlah pemakaiannya secara bebas. Saat disimpan, hasil racikan otomatis menambah stok <strong>Sudah Diracik</strong> &amp; tercatat sebagai jumlah masuk di <strong>Kelola Barang</strong> serta <strong>Stok Gudang Pusat</strong>, sedangkan bahan racikan otomatis terpotong.
+                    </div>
+
+                    {{-- Bagian A: Pilih Barang Racikan & Jumlah Hasil (100% bebas race-condition tanpa request live saat mengetik angka) --}}
+                    @php $katalogHasilJs = $this->katalogHasilManual; @endphp
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start"
+                         x-data="{
+                             open: false,
+                             search: @js($manual_nama_produk),
+                             selectedId: @js($manual_barang_id),
+                             satuanHasil: @js($manual_satuan_hasil ?: 'pcs'),
+                             expiredHasil: @js($manual_tanggal_expired_hasil),
+                             items: @js($katalogHasilJs),
+                             init() {
+                                 this.$watch('$wire.manual_nama_produk', val => {
+                                     this.search = val || '';
+                                     if (!val) this.selectedId = null;
+                                 });
+                                 this.$watch('$wire.manual_barang_id', val => { this.selectedId = val || null; });
+                                 this.$watch('$wire.manual_satuan_hasil', val => { if (val) this.satuanHasil = val; });
+                                 this.$watch('$wire.manual_tanggal_expired_hasil', val => { if (val) this.expiredHasil = val; });
+                             },
+                             get selectedMaster() {
+                                 if (!this.selectedId) return null;
+                                 return this.items.find(x => Number(x.id) === Number(this.selectedId)) || null;
+                             },
+                             get filtered() {
+                                 const q = (this.search || '').trim().toLowerCase();
+                                 if (!q) return this.items;
+                                 return this.items.filter(it =>
+                                     it.nama_barang.toLowerCase().includes(q) ||
+                                     it.no.toLowerCase().includes(q) ||
+                                     it.kategori.toLowerCase().includes(q)
+                                 );
+                             },
+                             onType(val) {
+                                 this.search = val;
+                                 this.open = true;
+                                 const clean = (val || '').trim().toLowerCase();
+                                 const exact = clean ? this.items.find(x => x.nama_barang.toLowerCase() === clean) : null;
+                                 this.selectedId = exact ? exact.id : null;
+                                 $wire.$set('manual_nama_produk', val, false);
+                                 $wire.$set('manual_barang_id', exact ? exact.id : null, false);
+                                 if (exact) {
+                                     this.satuanHasil = exact.satuan_opt || 'pcs';
+                                     $wire.$set('manual_satuan_hasil', this.satuanHasil, false);
+                                     if (exact.expired_default) {
+                                         this.expiredHasil = exact.expired_default;
+                                         $wire.$set('manual_tanggal_expired_hasil', this.expiredHasil, false);
+                                     }
+                                 }
+                             },
+                             choose(it) {
+                                 this.search = it.nama_barang;
+                                 this.selectedId = it.id;
+                                 this.satuanHasil = it.satuan_opt || 'pcs';
+                                 this.expiredHasil = it.expired_default || this.expiredHasil;
+                                 this.open = false;
+                                 $wire.$set('manual_barang_id', it.id, false);
+                                 $wire.$set('manual_nama_produk', it.nama_barang, false);
+                                 $wire.$set('manual_satuan_hasil', this.satuanHasil, false);
+                                 $wire.$set('manual_tanggal_expired_hasil', this.expiredHasil, false);
+                             }
+                         }">
+                        {{-- Searchable Combobox Barang Racikan --}}
+                        <div class="md:col-span-5" @click.outside="open = false">
+                            <label class="rck-label">Pilih / Ketik Barang Racikan <span class="text-red-500">*</span></label>
+                            <div class="relative">
+                                <input
+                                    type="text"
+                                    x-model="search"
+                                    @focus="open = true"
+                                    @input="onType($event.target.value)"
+                                    @keydown.escape.window="open = false"
+                                    placeholder="Cari / ketik barang racikan (contoh: osi sk)..."
+                                    autocomplete="off"
+                                    class="rck-input !pr-9 font-semibold"
+                                />
+                                <button type="button"
+                                        @click="open = !open"
+                                        class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600">
+                                    <x-filament::icon icon="heroicon-m-chevron-up-down" class="w-4 h-4" />
+                                </button>
+
+                                <div x-show="open"
+                                     x-transition
+                                     style="display: none;"
+                                     class="absolute z-50 mt-1 w-full max-h-64 overflow-y-auto rounded-xl bg-white dark:bg-zinc-900 shadow-2xl border border-slate-200 dark:border-zinc-700 py-1 text-xs">
+                                    <template x-for="it in filtered" :key="it.id">
+                                        <button type="button"
+                                                @mousedown.prevent="choose(it)"
+                                                class="w-full text-left px-3.5 py-2 hover:bg-purple-50 dark:hover:bg-zinc-800 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-zinc-800 last:border-0">
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-slate-900 dark:text-white truncate" x-text="it.nama_barang"></div>
+                                                <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300" x-text="it.kategori"></span>
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                                                          :class="{
+                                                              'bg-emerald-50 text-emerald-700 border-emerald-200': it.status_racikan === 'Sudah Diracik',
+                                                              'bg-amber-50 text-amber-700 border-amber-200': it.status_racikan === 'Belum Diracik',
+                                                              'bg-slate-50 text-slate-600 border-slate-200': it.status_racikan !== 'Sudah Diracik' && it.status_racikan !== 'Belum Diracik'
+                                                          }"
+                                                          x-text="it.status_racikan"></span>
+                                                </div>
+                                            </div>
+                                            <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 shrink-0"
+                                                  x-text="'Stok: ' + it.jumlah + ' ' + it.satuan"></span>
+                                        </button>
+                                    </template>
+                                    <div x-show="filtered.length === 0" class="px-3.5 py-2.5 text-slate-500 text-center">
+                                        Nama belum ada di master — akan otomatis dibuatkan stok baru (<strong>Sudah Diracik</strong>) saat disimpan.
+                                    </div>
+                                </div>
+                            </div>
+                            <template x-if="selectedMaster">
+                                <div class="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
+                                    ✓ Terhubung ke Kelola Barang (Stok saat ini: <strong x-text="selectedMaster.jumlah + ' ' + selectedMaster.satuan"></strong>) — akan bertambah sesuai jumlah racik.
+                                </div>
+                            </template>
+                            <template x-if="!selectedMaster && (search || '').trim() !== ''">
+                                <div class="text-[11px] text-purple-700 dark:text-purple-300 font-semibold mt-1">
+                                    ✦ Produk racikan baru "<strong x-text="(search || '').trim()"></strong>" akan dibuat di Kelola Barang &amp; Stok Gudang Pusat.
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="rck-label">Jumlah Racik <span class="text-red-500">*</span></label>
+                            <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                wire:model="manual_jumlah_racik"
+                                placeholder="Contoh: 100"
+                                class="rck-input font-bold"
+                            />
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="rck-label">Satuan Hasil <span class="text-red-500">*</span></label>
+                            <select x-model="satuanHasil"
+                                    @change="$wire.$set('manual_satuan_hasil', $event.target.value, false)"
+                                    class="rck-input font-semibold">
+                                @foreach ($this->satuanOptions as $val => $lbl)
+                                    <option value="{{ $val }}">{{ $lbl }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="md:col-span-3">
+                            <label class="rck-label">Expired Hasil</label>
+                            <input type="date"
+                                   x-model="expiredHasil"
+                                   @change="$wire.$set('manual_tanggal_expired_hasil', $event.target.value, false)"
+                                   class="rck-input" />
+                        </div>
+                    </div>
+
+                    {{-- Bagian B: Daftar Bahan Racikan Manual --}}
+                    @php
+                        $katalogBahanJs = $this->katalogBahanManual;
+                    @endphp
+                    <div class="rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/40 p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-800 dark:text-white">
+                                    🧪 Bahan Racikan yang Digunakan (Input Manual)
+                                </div>
+                                <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Daftar menampilkan <strong>Bahan Racik</strong> di paling atas, diikuti seluruh barang di Kelola Barang Gudang Pusat.
+                                </div>
                             </div>
                             <button
                                 type="button"
-                                wire:click="sesuaikanKelipatanTerdekat"
-                                class="rounded-lg bg-rose-600 hover:bg-rose-700 px-3 py-1.5 text-xs font-bold text-white"
+                                wire:click="tambahBarisBahanManual"
+                                class="inline-flex items-center gap-1 rounded-lg bg-purple-600 hover:bg-purple-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs transition cursor-pointer"
                             >
-                                Sesuaikan ke Kelipatan Terdekat
+                                <x-heroicon-o-plus class="w-3.5 h-3.5" />
+                                Tambah Bahan Racikan
                             </button>
                         </div>
-                    @endif
 
-                    {{-- Live Tabel Bahan Racikan yang Harus Disiapkan --}}
-                    <div class="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800">
-                        <div class="bg-blue-50 dark:bg-blue-950/30 px-4 py-2.5 border-b border-blue-100 dark:border-blue-900 flex flex-wrap items-center justify-between gap-2">
-                            <div class="text-xs font-extrabold text-blue-900 dark:text-blue-200">
-                                🧪 Bahan Racikan yang Harus Disiapkan untuk {{ $pv['aturan']->nama_produk }}
-                                @if ($pv['valid_kelipatan'])
-                                    — <span class="underline">{{ $pv['qty'] }} {{ $pv['satuan_hasil'] }} ({{ $pv['kelipatan'] }}× Aturan)</span>
-                                @endif
-                            </div>
-                            @if ($pv['aturan']->catatan)
-                                <span class="text-[11px] font-semibold text-blue-700 dark:text-blue-300">
-                                    Catatan: {{ $pv['aturan']->catatan }}
-                                </span>
-                            @endif
-                        </div>
-                        <table class="rck-table">
-                            <thead>
-                                <tr>
-                                    <th style="width: 45px;">No</th>
-                                    <th>Nama Bahan Racikan</th>
-                                    <th class="text-center">Aturan Dasar<br>(per {{ $pv['minimal_racik'] }} {{ $pv['satuan_hasil'] }})</th>
-                                    <th class="text-center">Kebutuhan Disiapkan</th>
-                                    <th>Stok Gudang & Sisa Botol Terbuka</th>
-                                    <th class="text-center">Status Stok</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($pv['bahans'] as $i => $bh)
-                                    <tr>
-                                        <td class="text-center font-semibold">{{ $i + 1 }}</td>
-                                        <td>
-                                            <div class="font-bold text-slate-800 dark:text-white">{{ $bh['nama_bahan'] }}</div>
-                                            @if ($bh['catatan_aturan'])
-                                                <div class="text-[11px] text-amber-700 dark:text-amber-300">{{ $bh['catatan_aturan'] }}</div>
-                                            @endif
-                                        </td>
-                                        <td class="text-center font-semibold text-slate-600 dark:text-slate-300">
-                                            {{ $bh['jumlah_per_minimal'] }} {{ $bh['satuan'] }}
-                                        </td>
-                                        <td class="text-center">
-                                            <span class="rck-badge bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200">
-                                                {{ $bh['total_pakai'] }} {{ $bh['satuan'] }}
-                                            </span>
-                                        </td>
-                                        <td>
-                                            @if ($bh['stok_gudang'] !== null)
-                                                <div class="font-semibold text-slate-700 dark:text-slate-200">
-                                                    Tersedia: {{ number_format($bh['stok_gudang'], 0, ',', '.') }} {{ $bh['satuan_gudang'] }}
+                        <div class="space-y-2.5">
+                            @foreach ($manualBahans as $bIdx => $mRow)
+                                <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 p-3"
+                                     wire:key="manual-bahan-{{ $mRow['uid'] ?? $bIdx }}"
+                                     x-data="{
+                                         open: false,
+                                         search: @js($mRow['nama_bahan'] ?? ''),
+                                         selectedId: @js($mRow['bahan_barang_id'] ?? null),
+                                         qtyPakai: @js($mRow['jumlah_pakai'] ?? ''),
+                                         satuanPakai: @js($mRow['satuan'] ?? 'pcs'),
+                                         items: @js($katalogBahanJs),
+                                         get selectedBahan() {
+                                             if (!this.selectedId) return null;
+                                             return this.items.find(x => Number(x.id) === Number(this.selectedId)) || null;
+                                         },
+                                         get filtered() {
+                                             const q = (this.search || '').trim().toLowerCase();
+                                             if (!q) return this.items;
+                                             return this.items.filter(it =>
+                                                 it.nama_barang.toLowerCase().includes(q) ||
+                                                 it.no.toLowerCase().includes(q) ||
+                                                 it.kategori.toLowerCase().includes(q) ||
+                                                 it.status_racikan.toLowerCase().includes(q)
+                                             );
+                                         },
+                                         get isCukup() {
+                                             const b = this.selectedBahan;
+                                             const q = parseInt(this.qtyPakai, 10) || 0;
+                                             if (!b || q <= 0) return null;
+                                             if (b.isi_per_kemasan > 0 && b.satuan_eceran && (this.satuanPakai || '').toLowerCase() === b.satuan_eceran.toLowerCase()) {
+                                                 const totalEcerTersedia = (b.jumlah * b.isi_per_kemasan) + (b.sisa_eceran || 0);
+                                                 return totalEcerTersedia >= q;
+                                             }
+                                             return b.jumlah >= q;
+                                         },
+                                         choose(it) {
+                                             this.search = it.nama_barang;
+                                             this.selectedId = it.id;
+                                             this.satuanPakai = it.satuan_opt || 'pcs';
+                                             if (this.qtyPakai === '' || (parseInt(this.qtyPakai, 10) || 0) <= 0) {
+                                                 this.qtyPakai = '1';
+                                                 if (this.$refs.qtyBahanInput) {
+                                                     this.$refs.qtyBahanInput.value = '1';
+                                                 }
+                                             }
+                                             this.open = false;
+                                             $wire.$set('manualBahans.{{ $bIdx }}.bahan_barang_id', it.id, false);
+                                             $wire.$set('manualBahans.{{ $bIdx }}.nama_bahan', it.nama_barang, false);
+                                             $wire.$set('manualBahans.{{ $bIdx }}.satuan', this.satuanPakai, false);
+                                             $wire.$set('manualBahans.{{ $bIdx }}.jumlah_pakai', this.qtyPakai, false);
+                                         }
+                                     }">
+                                    {{-- Pilih Barang Bahan Racikan (Searchable Combobox) --}}
+                                    <div class="md:col-span-5" @click.outside="open = false">
+                                        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                                            Pilih Barang Bahan Racikan #{{ $bIdx + 1 }} <span class="text-red-500">*</span>
+                                        </label>
+                                        <div class="relative">
+                                            <input
+                                                type="text"
+                                                x-model="search"
+                                                @focus="open = true"
+                                                @input="open = true; if ((search || '').trim() === '') { selectedId = null; $wire.$set('manualBahans.{{ $bIdx }}.bahan_barang_id', null, false); $wire.$set('manualBahans.{{ $bIdx }}.nama_bahan', '', false); }"
+                                                @keydown.escape.window="open = false"
+                                                placeholder="-- Cari / pilih barang bahan racikan --"
+                                                autocomplete="off"
+                                                class="rck-input !py-2 !text-xs !pr-8 font-semibold"
+                                            />
+                                            <button type="button"
+                                                    @click="open = !open"
+                                                    class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-600">
+                                                <x-filament::icon icon="heroicon-m-chevron-up-down" class="w-4 h-4" />
+                                            </button>
+
+                                            <div x-show="open"
+                                                 x-transition
+                                                 style="display: none;"
+                                                 class="absolute z-50 mt-1 w-full max-h-60 overflow-y-auto rounded-xl bg-white dark:bg-zinc-900 shadow-2xl border border-slate-200 dark:border-zinc-700 py-1 text-xs">
+                                                <template x-for="it in filtered" :key="it.id">
+                                                    <button type="button"
+                                                            @mousedown.prevent="choose(it)"
+                                                            class="w-full text-left px-3 py-2 hover:bg-purple-50 dark:hover:bg-zinc-800 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-zinc-800 last:border-0">
+                                                        <div class="min-w-0">
+                                                            <div class="font-bold text-slate-900 dark:text-white truncate" x-text="it.nama_barang"></div>
+                                                            <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                                                                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded border"
+                                                                      :class="{
+                                                                          'bg-purple-50 text-purple-700 border-purple-200': it.status_racikan === 'Bahan Racik',
+                                                                          'bg-emerald-50 text-emerald-700 border-emerald-200': it.status_racikan === 'Sudah Diracik',
+                                                                          'bg-amber-50 text-amber-700 border-amber-200': it.status_racikan === 'Belum Diracik',
+                                                                          'bg-slate-50 text-slate-600 border-slate-200': it.status_racikan === 'Non Racikan'
+                                                                      }"
+                                                                      x-text="it.status_racikan"></span>
+                                                                <span class="text-[10px] text-slate-500" x-text="it.kategori"></span>
+                                                            </div>
+                                                        </div>
+                                                        <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-slate-200 shrink-0"
+                                                              x-text="'Stok: ' + it.jumlah + ' ' + it.satuan"></span>
+                                                    </button>
+                                                </template>
+                                                <div x-show="filtered.length === 0" class="px-3 py-2 text-slate-400 text-center">
+                                                    Barang bahan tidak ditemukan.
                                                 </div>
-                                                @if ($bh['info_sisa_eceran'])
-                                                    <div class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                                                        💧 {{ $bh['info_sisa_eceran'] }}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Jumlah Bahan (Deferred wire:model bebas digit-eating) --}}
+                                    <div class="md:col-span-2">
+                                        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                                            Jumlah <span class="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            step="1"
+                                            x-ref="qtyBahanInput"
+                                            wire:model="manualBahans.{{ $bIdx }}.jumlah_pakai"
+                                            x-on:input="qtyPakai = $event.target.value"
+                                            placeholder="Jumlah..."
+                                            class="rck-input !py-2 !text-xs font-bold"
+                                        />
+                                    </div>
+
+                                    {{-- Satuan Bahan --}}
+                                    <div class="md:col-span-2">
+                                        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                                            Satuan <span class="text-red-500">*</span>
+                                        </label>
+                                        <select x-model="satuanPakai"
+                                                @change="$wire.$set('manualBahans.{{ $bIdx }}.satuan', $event.target.value, false)"
+                                                class="rck-input !py-2 !text-xs font-semibold">
+                                            @foreach ($this->satuanOptions as $val => $lbl)
+                                                <option value="{{ $val }}">{{ $lbl }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    {{-- Info Stok Gudang Instant Alpine & Tombol Hapus Baris --}}
+                                    <div class="md:col-span-3 flex items-center justify-between gap-2 pt-0 md:pt-5">
+                                        <div class="text-xs min-w-0">
+                                            <template x-if="selectedBahan">
+                                                <div>
+                                                    <div class="font-bold text-slate-700 dark:text-slate-200"
+                                                         x-text="'Stok: ' + Number(selectedBahan.jumlah).toLocaleString('id-ID') + ' ' + selectedBahan.satuan">
                                                     </div>
-                                                @endif
-                                                @if ($bh['simulasi'] && $bh['simulasi']['cukup'] && ! empty($bh['simulasi']['is_eceran']))
-                                                    <div class="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">
-                                                        ➜ Setelah racik: {{ $bh['simulasi']['catatan'] }}
-                                                    </div>
-                                                @endif
-                                            @else
-                                                <span class="text-xs text-slate-400">Belum terhubung master barang</span>
-                                            @endif
-                                        </td>
-                                        <td class="text-center">
-                                            @if (! $pv['valid_kelipatan'])
-                                                <span class="rck-badge bg-slate-100 text-slate-500">Menunggu Kelipatan</span>
-                                            @elseif ($bh['simulasi'] && ! $bh['simulasi']['cukup'])
-                                                <span class="rck-badge bg-rose-100 text-rose-700">Kurang</span>
-                                            @else
-                                                <span class="rck-badge bg-emerald-100 text-emerald-700">Cukup</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                                                    <template x-if="selectedBahan.info_sisa_eceran">
+                                                        <div class="text-[10px] text-indigo-600 font-semibold" x-text="'💧 ' + selectedBahan.info_sisa_eceran"></div>
+                                                    </template>
+                                                    <template x-if="isCukup === true">
+                                                        <span class="rck-badge bg-emerald-100 text-emerald-700 mt-0.5">Cukup ✓</span>
+                                                    </template>
+                                                    <template x-if="isCukup === false">
+                                                        <span class="rck-badge bg-rose-100 text-rose-700 mt-0.5">Stok Kurang</span>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                            <template x-if="!selectedBahan">
+                                                <span class="text-[11px] text-slate-400">Pilih bahan dulu</span>
+                                            </template>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            wire:click="hapusBarisBahanManual({{ $bIdx }})"
+                                            class="rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1.5 text-xs font-bold text-rose-700 shrink-0 cursor-pointer"
+                                            title="Hapus baris bahan"
+                                        >
+                                            ✕
+                                        </button>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+
+                        <div class="flex items-center justify-end pt-2">
+                            <button
+                                type="button"
+                                wire:click="tambahProdukManualKeKeranjang"
+                                class="inline-flex items-center gap-2 rounded-xl bg-purple-600 hover:bg-purple-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm transition cursor-pointer"
+                            >
+                                <x-heroicon-o-plus-circle class="w-4 h-4" />
+                                Tambah Racikan Manual ke Daftar
+                            </button>
+                        </div>
                     </div>
                 @endif
             </div>
@@ -438,7 +837,7 @@
                                     <th style="width: 45px;">No</th>
                                     <th>Produk Racikan</th>
                                     <th class="text-center">Jumlah Racik</th>
-                                    <th>Rincian Bahan Sesuai Aturan</th>
+                                    <th>Rincian Bahan Racikan</th>
                                     <th class="text-center" style="width: 90px;">Aksi</th>
                                 </tr>
                             </thead>
@@ -447,9 +846,18 @@
                                     <tr>
                                         <td class="text-center font-bold">{{ $idx + 1 }}</td>
                                         <td>
-                                            <div class="font-extrabold text-slate-900 dark:text-white">{{ $item['nama_produk'] }}</div>
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <span class="font-extrabold text-slate-900 dark:text-white">{{ $item['nama_produk'] }}</span>
+                                                @if (! empty($item['is_manual']) || empty($item['aturan_racikan_id']))
+                                                    <span class="rck-badge bg-purple-100 text-purple-800">Manual (Tanpa Aturan)</span>
+                                                @endif
+                                            </div>
                                             <div class="text-[11px] text-slate-500">
-                                                Aturan min. {{ $item['minimal_racik'] }} {{ $item['satuan_hasil'] }} ({{ $item['kelipatan'] }}×)
+                                                @if (! empty($item['is_manual']) || empty($item['aturan_racikan_id']))
+                                                    Input Manual
+                                                @else
+                                                    Aturan min. {{ $item['minimal_racik'] }} {{ $item['satuan_hasil'] }} ({{ $item['kelipatan'] }}×)
+                                                @endif
                                                 @if (! empty($item['tanggal_expired_hasil']))
                                                     • Exp: {{ \Carbon\Carbon::parse($item['tanggal_expired_hasil'])->format('d/m/Y') }}
                                                 @endif
@@ -730,7 +1138,11 @@
                                                         <span class="rck-badge bg-emerald-100 text-emerald-800 ml-1">
                                                             +{{ $it->jumlah_racik }} {{ $it->satuan_hasil }}
                                                         </span>
-                                                        <span class="text-[11px] text-slate-400">({{ $it->kelipatan }}×)</span>
+                                                        @if ($it->aturan_racikan_id)
+                                                            <span class="text-[11px] text-slate-400">({{ $it->kelipatan }}×)</span>
+                                                        @else
+                                                            <span class="rck-badge bg-purple-100 text-purple-800 ml-1">Manual</span>
+                                                        @endif
                                                     </div>
                                                 @endforeach
                                             </div>
