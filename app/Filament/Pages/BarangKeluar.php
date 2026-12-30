@@ -61,6 +61,7 @@ class BarangKeluar extends Page
                     $itemRefs[] = [
                         'barang_id' => $barang?->id ?? $item->barang_id,
                         'nama_barang' => $barang?->nama_barang ?: $item->nama_barang,
+                        'delta_bk_racik' => stripos((string) $record->tujuan, 'racik') !== false ? -((int) $item->jumlah) : 0,
                     ];
                 }
 

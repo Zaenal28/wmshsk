@@ -238,7 +238,8 @@
                                                           :class="{
                                                               'bg-emerald-50 text-emerald-700 border-emerald-200': item.status_racikan === 'Sudah Diracik',
                                                               'bg-amber-50 text-amber-700 border-amber-200': item.status_racikan === 'Belum Diracik',
-                                                              'bg-slate-50 text-slate-600 border-slate-200': item.status_racikan !== 'Sudah Diracik' && item.status_racikan !== 'Belum Diracik'
+                                                              'bg-purple-50 text-purple-700 border-purple-200': item.status_racikan === 'Bahan Racik',
+                                                              'bg-slate-50 text-slate-600 border-slate-200': item.status_racikan !== 'Sudah Diracik' && item.status_racikan !== 'Belum Diracik' && item.status_racikan !== 'Bahan Racik'
                                                           }"
                                                           x-text="item.status_racikan"></span>
                                                     <span class="text-[10px] font-mono text-gray-400" x-text="'ED: ' + item.expired_label"></span>
@@ -363,6 +364,8 @@
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Sudah Diracik</span>
                                                 @elseif ($stRow === 'Belum Diracik')
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Belum Diracik</span>
+                                                @elseif ($stRow === 'Bahan Racik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Bahan Racik</span>
                                                 @endif
                                             </div>
                                         </td>
@@ -444,7 +447,7 @@
                 <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
                     <div>
                         <h3 class="text-base font-semibold text-gray-800 dark:text-white">List Barang (Kelola Barang Gudang Pusat)</h3>
-                        <span class="text-xs text-gray-500 dark:text-gray-400">Pilih barang Non Racikan, Belum Diracik, atau Sudah Diracik</span>
+                        <span class="text-xs text-gray-500 dark:text-gray-400">Pilih barang Non Racikan, Belum Diracik, Sudah Diracik, atau Bahan Racik</span>
                     </div>
                     <button type="button" wire:click="tutupModalBarang" class="text-gray-400 hover:text-gray-600 text-base cursor-pointer">✕</button>
                 </div>
@@ -457,7 +460,7 @@
                            class="w-full max-w-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3.5 py-2 text-sm text-gray-900 dark:text-white focus:border-blue-600 outline-none" />
 
                     <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                        @foreach (['' => 'Semua', 'Sudah Diracik' => 'Sudah Diracik', 'Belum Diracik' => 'Belum Diracik', 'Non Racikan' => 'Non Racikan'] as $stVal => $stLbl)
+                        @foreach (['' => 'Semua', 'Sudah Diracik' => 'Sudah Diracik', 'Belum Diracik' => 'Belum Diracik', 'Non Racikan' => 'Non Racikan', 'Bahan Racik' => 'Bahan Racik'] as $stVal => $stLbl)
                             <button type="button"
                                     wire:click="$set('filterStatusModal', '{{ $stVal }}')"
                                     class="px-3 py-1.5 rounded-lg font-bold border transition cursor-pointer {{ $filterStatusModal === $stVal ? 'bg-blue-600 text-white border-blue-600' : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-blue-50' }}">
@@ -555,7 +558,7 @@
                             ⚡ Input Cepat Barang Keluar Per Kategori (Kelola Barang Gudang Pusat)
                         </h3>
                         <p class="text-xs text-purple-700/80 dark:text-purple-300/80 mt-0.5">
-                            Data langsung dari <b>Kelola Barang Admin Gudang Pusat</b> (termasuk pilihan <b>Sudah Diracik</b> &amp; <b>Belum Diracik</b>). Isi <b>Jumlah Keluar</b> hanya pada barang yang keluar.
+                            Data langsung dari <b>Kelola Barang Admin Gudang Pusat</b> (termasuk pilihan <b>Sudah Diracik</b>, <b>Belum Diracik</b>, &amp; <b>Bahan Racik</b>). Isi <b>Jumlah Keluar</b> hanya pada barang yang keluar.
                         </p>
                     </div>
                     <button type="button" wire:click="tutupModalChecklist" class="text-gray-400 hover:text-gray-600 text-base cursor-pointer">✕</button>
@@ -573,10 +576,11 @@
 
                     <select wire:model.live="checklistStatus"
                             class="rounded-xl border border-blue-300 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-xs font-bold text-gray-800 dark:text-white outline-none">
-                        <option value="">Semua Status (Non / Belum / Sudah Racik)</option>
+                        <option value="">Semua Status (Non / Belum / Sudah / Bahan Racik)</option>
                         <option value="Sudah Diracik">Sudah Diracik</option>
                         <option value="Belum Diracik">Belum Diracik</option>
                         <option value="Non Racikan">Non Racikan</option>
+                        <option value="Bahan Racik">Bahan Racik</option>
                     </select>
 
                     <input type="text"
@@ -618,6 +622,8 @@
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Sudah Diracik</span>
                                                 @elseif ($stChk === 'Belum Diracik')
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Belum Diracik</span>
+                                                @elseif ($stChk === 'Bahan Racik')
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Bahan Racik</span>
                                                 @else
                                                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">Non Racikan</span>
                                                 @endif

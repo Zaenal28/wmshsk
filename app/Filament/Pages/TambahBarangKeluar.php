@@ -64,7 +64,11 @@ class TambahBarangKeluar extends Page
                     ->orWhereNull('cabang')
                     ->orWhere('cabang', '');
             })
-            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik'])
+            ->where(function ($q) {
+                $q->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik', 'Bahan Racik'])
+                    ->orWhereNull('status_racikan')
+                    ->orWhere('status_racikan', '');
+            })
             ->when($this->filterStatusModal !== '', function ($q) {
                 $q->where('status_racikan', $this->filterStatusModal);
             })
@@ -367,6 +371,7 @@ class TambahBarangKeluar extends Page
                     $syncedItems[] = [
                         'barang_id' => $resolvedBarangId,
                         'nama_barang' => $barang?->nama_barang ?: $row['nama_barang'],
+                        'delta_bk_racik' => stripos($this->tujuan, 'racik') !== false ? $qty : 0,
                     ];
                 }
             });

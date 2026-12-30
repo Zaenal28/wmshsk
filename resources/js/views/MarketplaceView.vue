@@ -983,7 +983,7 @@ const showToast = (message, type = 'success') => {
 };
 
 // Presets cepat
-const marketplacePresets = ['Shopee', 'SPX Instant', 'Tokopedia', 'TikTok Shop', 'Lazada', 'WhatsApp'];
+const marketplacePresets = ['Shopee', 'SPX Instant', 'Tokopedia', 'TikTok Shop', 'Lazada', 'Web/WhatsApp'];
 const ekspedisiPresets = ['SPX', 'J&T', 'JNE', 'SiCepat', 'AnterAja', 'ID Express', 'Ninja'];
 
 // Pencarian Kota/Kabupaten & Kecamatan (sumber: emsifa/api-wilayah-indonesia)

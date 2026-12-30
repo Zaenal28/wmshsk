@@ -116,7 +116,7 @@ class BarangKeluar extends Model
             }
         }
 
-        $q->orderByRaw("CASE WHEN status_racikan = 'Sudah Diracik' THEN 3 WHEN status_racikan = 'Non Racikan' THEN 2 WHEN status_racikan = 'Belum Diracik' THEN 1 ELSE 0 END DESC");
+        $q->orderByRaw("CASE WHEN status_racikan = 'Sudah Diracik' THEN 4 WHEN status_racikan = 'Non Racikan' THEN 3 WHEN status_racikan = 'Bahan Racik' THEN 2 WHEN status_racikan = 'Belum Diracik' THEN 1 ELSE 0 END DESC");
         if ($forUpdate) {
             $q->lockForUpdate();
         }
@@ -129,7 +129,7 @@ class BarangKeluar extends Model
      * ke tabel PerencanaanStok (Stok Gudang Pusat) untuk periode bulan tanggal_keluar.
      *
      * @param string|null $tanggalKeluar
-     * @param array<int, array{barang_id?: int|null, nama_barang?: string|null}> $itemRefs
+     * @param array<int, array{barang_id?: int|null, nama_barang?: string|null, delta_bk_racik?: int|null}> $itemRefs
      */
     public static function syncPerencanaanStok(?string $tanggalKeluar, array $itemRefs): void
     {
@@ -142,7 +142,9 @@ class BarangKeluar extends Model
         $startDate = $date->copy()->startOfMonth()->toDateString();
         $endDate = $date->copy()->endOfMonth()->toDateString();
 
-        $processed = [];
+        // Kumpulkan item unik beserta akumulasi delta_bk_racik (jika dikirim) agar keluar_racik dari Kelola Racikan
+        // tetap terjaga saat Bahan Racik dikeluarkan melalui Barang Keluar maupun Kelola Racikan.
+        $groupedRefs = [];
 
         foreach ($itemRefs as $ref) {
             $barangId = ! empty($ref['barang_id']) ? (int) $ref['barang_id'] : null;
@@ -156,10 +158,28 @@ class BarangKeluar extends Model
 
             $standardName = PerencanaanStok::standardizeProductName($namaBarang);
             $dedupKey = ($barang?->id ?? '0') . '|' . strtolower($standardName);
-            if (isset($processed[$dedupKey])) {
-                continue;
+
+            if (! isset($groupedRefs[$dedupKey])) {
+                $groupedRefs[$dedupKey] = [
+                    'barang' => $barang,
+                    'nama_barang' => $namaBarang,
+                    'standard_name' => $standardName,
+                    'has_delta_racik' => array_key_exists('delta_bk_racik', $ref),
+                    'delta_bk_racik' => (int) ($ref['delta_bk_racik'] ?? 0),
+                ];
+            } else {
+                if (array_key_exists('delta_bk_racik', $ref)) {
+                    $groupedRefs[$dedupKey]['has_delta_racik'] = true;
+                    $groupedRefs[$dedupKey]['delta_bk_racik'] += (int) $ref['delta_bk_racik'];
+                }
             }
-            $processed[$dedupKey] = true;
+        }
+
+        foreach ($groupedRefs as $entry) {
+            /** @var Barang|null $barang */
+            $barang = $entry['barang'];
+            $namaBarang = $entry['nama_barang'];
+            $standardName = $entry['standard_name'];
 
             $perencanaan = PerencanaanStok::where('periode', $periode)
                 ->where('tipe_periode', 'bulanan')
@@ -176,6 +196,9 @@ class BarangKeluar extends Model
                 ->first();
 
             if (! $perencanaan) {
+                if ($periode >= now()->format('Y-m')) {
+                    PerencanaanStok::syncStokFromKelolaBarang($standardName);
+                }
                 continue;
             }
 
@@ -204,10 +227,16 @@ class BarangKeluar extends Model
             $keluarMp = $baseItemQuery('%marketplace%');
             $keluarPwk = $baseItemQuery('%purwakarta%');
             $keluarBdg = $baseItemQuery('%bandung%');
-            $keluarRacik = $baseItemQuery('%racik%');
-            if ($keluarRacik === 0 && (int) $perencanaan->keluar_racik > 0) {
-                $keluarRacik = (int) $perencanaan->keluar_racik;
+
+            if ($entry['has_delta_racik']) {
+                $keluarRacik = max(0, (int) $perencanaan->keluar_racik + (int) $entry['delta_bk_racik']);
+            } else {
+                $keluarRacik = $baseItemQuery('%racik%');
+                if ($keluarRacik === 0 && (int) $perencanaan->keluar_racik > 0) {
+                    $keluarRacik = (int) $perencanaan->keluar_racik;
+                }
             }
+
             $returPabrik = $baseItemQuery('%retur%');
 
             $totalKeluar = $keluarIbu + $keluarAp + $keluarRf + $keluarMp + $keluarPwk + $keluarBdg + $keluarRacik;
@@ -454,7 +483,7 @@ class BarangKeluar extends Model
 
     /**
      * Ambil katalog produk langsung dari Kelola Barang user Admin Gudang Pusat (terurut baku sesuai kategori Stok Gudang Pusat)
-     * Menampilkan Non Racikan, Sudah Diracik, DAN Belum Diracik secara terpisah agar bisa dipilih pada Barang Keluar.
+     * Menampilkan Non Racikan, Sudah Diracik, Belum Diracik, DAN Bahan Racik secara terpisah agar bisa dipilih pada Barang Keluar.
      */
     public static function getKatalogKelolaBarangGudangPusat(): array
     {
@@ -464,7 +493,11 @@ class BarangKeluar extends Model
                     ->orWhereNull('cabang')
                     ->orWhere('cabang', '');
             })
-            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik'])
+            ->where(function ($q) {
+                $q->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik', 'Bahan Racik'])
+                    ->orWhereNull('status_racikan')
+                    ->orWhere('status_racikan', '');
+            })
             ->orderByRaw('CAST(no AS UNSIGNED) ASC')
             ->orderBy('id', 'asc')
             ->get();
@@ -489,7 +522,7 @@ class BarangKeluar extends Model
             ];
         }
 
-        // Urutkan sesuai urutan kategori baku Stok Gudang Pusat, lalu nama barang, lalu Sudah Diracik di atas Belum Diracik
+        // Urutkan sesuai urutan kategori baku Stok Gudang Pusat, lalu nama barang, lalu Sudah Diracik di atas Belum Diracik / Bahan Racik
         usort($produk, function ($a, $b) {
             $ra = static::getKategoriRank($a['kategori']);
             $rb = static::getKategoriRank($b['kategori']);
@@ -503,7 +536,7 @@ class BarangKeluar extends Model
             if ($nameCmp !== 0) {
                 return $nameCmp;
             }
-            $rankStatus = ['Sudah Diracik' => 0, 'Belum Diracik' => 1, 'Non Racikan' => 2];
+            $rankStatus = ['Sudah Diracik' => 0, 'Belum Diracik' => 1, 'Non Racikan' => 2, 'Bahan Racik' => 3];
 
             return ($rankStatus[$a['status_racikan']] ?? 9) <=> ($rankStatus[$b['status_racikan']] ?? 9);
         });

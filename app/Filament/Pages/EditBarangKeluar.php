@@ -103,7 +103,11 @@ class EditBarangKeluar extends Page
                     ->orWhereNull('cabang')
                     ->orWhere('cabang', '');
             })
-            ->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik'])
+            ->where(function ($q) {
+                $q->whereIn('status_racikan', ['Non Racikan', 'Sudah Diracik', 'Belum Diracik', 'Bahan Racik'])
+                    ->orWhereNull('status_racikan')
+                    ->orWhere('status_racikan', '');
+            })
             ->when($this->filterStatusModal !== '', function ($q) {
                 $q->where('status_racikan', $this->filterStatusModal);
             })
@@ -359,6 +363,7 @@ class EditBarangKeluar extends Page
             DB::transaction(function () use (&$oldDate, &$oldItems, &$syncedNewItems) {
                 $freshRecord = BarangKeluarModel::with('items')->lockForUpdate()->findOrFail($this->recordId);
                 $oldDate = $freshRecord->tanggal_keluar?->format('Y-m-d');
+                $oldTujuan = (string) $freshRecord->tujuan;
 
                 // 1. Kembalikan seluruh stok barang lama terlebih dahulu ke jumlah semula di Kelola Barang
                 foreach ($freshRecord->items as $oldItem) {
@@ -375,6 +380,7 @@ class EditBarangKeluar extends Page
                     $oldItems[] = [
                         'barang_id' => $oldBarang?->id ?? $oldItem->barang_id,
                         'nama_barang' => $oldBarang?->nama_barang ?: $oldItem->nama_barang,
+                        'delta_bk_racik' => stripos($oldTujuan, 'racik') !== false ? -((int) $oldItem->jumlah) : 0,
                     ];
                 }
 
@@ -424,6 +430,7 @@ class EditBarangKeluar extends Page
                     $syncedNewItems[] = [
                         'barang_id' => $resolvedBarangId,
                         'nama_barang' => $newBarang?->nama_barang ?: $row['nama_barang'],
+                        'delta_bk_racik' => stripos($this->tujuan, 'racik') !== false ? $qty : 0,
                     ];
                 }
             });
@@ -441,7 +448,12 @@ class EditBarangKeluar extends Page
             BarangKeluarModel::syncPerencanaanStok($oldDate, $oldItems);
         }
         if (! empty($oldItems) && $oldDate !== $this->tanggal_keluar) {
-            BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $oldItems);
+            $oldItemsNoDelta = array_map(fn (array $it) => [
+                'barang_id' => $it['barang_id'] ?? null,
+                'nama_barang' => $it['nama_barang'] ?? '',
+                'delta_bk_racik' => 0,
+            ], $oldItems);
+            BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $oldItemsNoDelta);
         }
         BarangKeluarModel::syncPerencanaanStok($this->tanggal_keluar, $syncedNewItems);
 
